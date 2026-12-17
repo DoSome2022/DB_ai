@@ -1,0 +1,249 @@
+// 專案資料庫 schema — 依 CLAUDE.md 設計
+// 慣例（harness 規則）：
+//   - 所有主鍵 String @id @default(uuid())（Postgres gen_random_uuid()）
+//   - 欄位 @map / 表 @@map 到 snake_case
+//   - 業務表用戶關聯一律 onDelete: SetNull（保留資料歸屬歷史），禁止 Cascade
+//   - 未特別指定的 FK 用 Restrict（元資料不隨目標消失）
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7：url 移至 prisma.config.ts 的 datasource.url
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// 使用者系統（Auth.js v5 + Prisma Adapter）
+// ═══════════════════════════════════════════════════════════════════════
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  passwordHash  String?   @map("password_hash") // OAuth 使用者為 null
+  role          String    @default("viewer") // admin / editor / viewer
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  accounts Account[]
+  sessions Session[]
+
+  entityTypesCreated      EntityType[]      @relation("EntityTypeCreatedBy")
+  entityTypesUpdated      EntityType[]      @relation("EntityTypeUpdatedBy")
+  fieldDefinitionsCreated FieldDefinition[] @relation("FieldDefinitionCreatedBy")
+  fieldDefinitionsUpdated FieldDefinition[] @relation("FieldDefinitionUpdatedBy")
+  fieldRelationsCreated   FieldRelation[]   @relation("FieldRelationCreatedBy")
+  fieldRelationsUpdated   FieldRelation[]   @relation("FieldRelationUpdatedBy")
+  fieldValuesCreated      FieldValue[]      @relation("FieldValueCreatedBy")
+  fieldValuesUpdated      FieldValue[]      @relation("FieldValueUpdatedBy")
+
+  @@map("users")
+}
+
+model Account {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String   @map("provider_account_id")
+  refreshToken      String?  @map("refresh_token")
+  accessToken       String?  @map("access_token")
+  expiresAt         Int?     @map("expires_at")
+  tokenType         String?  @map("token_type")
+  scope             String?
+  idToken           String?  @map("id_token")
+  sessionState      String?  @map("session_state")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 註：Auth.js 官方 schema 即 Cascade。用戶刪除採 is_active 軟刪除為主，
+  // 硬刪除時 OAuth 綁定隨之清理（認證綁定非業務資料，不適用「保留歸屬歷史」規則）。
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+// JWT 策略下不使用（CLAUDE.md：sessions 表可不建），
+// 保留以符合 Auth.js Prisma Adapter 的完整型別介面。
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// 元資料驅動核心（欄位定義與欄位值分離）
+// ═══════════════════════════════════════════════════════════════════════
+
+// 1. 實體類型（如 customer、order）
+model EntityType {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  createdByUser User? @relation("EntityTypeCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User? @relation("EntityTypeUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  fieldDefinitions        FieldDefinition[] @relation("FieldDefinitionEntityType")
+  fieldRelationsAsTarget  FieldRelation[]   @relation("FieldRelationTargetEntityType")
+  fieldValues             FieldValue[]
+
+  @@map("entity_types")
+}
+
+// 2. 欄位定義（欄位掛載在實體類型上）
+model FieldDefinition {
+  id           String   @id @default(uuid()) @db.Uuid
+  entityTypeId String   @map("entity_type_id") @db.Uuid
+  name         String
+  slug         String
+  dataType     String   @map("data_type") // text / number / boolean / date / reference / select
+  config       Json? // 類型相關配置（select 選項、number min/max、text regex 等），寫入前 Zod 按 dataType 分支校驗
+  isRequired   Boolean  @default(false) @map("is_required")
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  entityType EntityType @relation("FieldDefinitionEntityType", fields: [entityTypeId], references: [id], onDelete: Restrict)
+
+  createdByUser User? @relation("FieldDefinitionCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User? @relation("FieldDefinitionUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  relationsAsSource FieldRelation[] @relation("FieldRelationSourceField")
+  relationsAsTarget FieldRelation[] @relation("FieldRelationTargetField")
+  fieldValues       FieldValue[]
+
+  @@unique([entityTypeId, slug])
+  @@index([dataType])
+  @@map("field_definitions")
+}
+
+// 3. 欄位關聯（reference 欄位指向哪個實體類型）
+model FieldRelation {
+  id                 String   @id @default(uuid()) @db.Uuid
+  sourceFieldId      String   @map("source_field_id") @db.Uuid
+  targetEntityTypeId String   @map("target_entity_type_id") @db.Uuid
+  targetFieldId      String?  @map("target_field_id") @db.Uuid
+  relationType       String   @map("relation_type") // one_to_one / one_to_many / many_to_many
+  onDelete           String   @map("on_delete") // restrict / cascade / set_null（應用層執行）
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  sourceField      FieldDefinition  @relation("FieldRelationSourceField", fields: [sourceFieldId], references: [id], onDelete: Restrict)
+  targetEntityType EntityType       @relation("FieldRelationTargetEntityType", fields: [targetEntityTypeId], references: [id], onDelete: Restrict)
+  targetField      FieldDefinition? @relation("FieldRelationTargetField", fields: [targetFieldId], references: [id], onDelete: SetNull)
+
+  createdByUser User? @relation("FieldRelationCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User? @relation("FieldRelationUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@index([sourceFieldId])
+  @@index([targetEntityTypeId])
+  @@index([targetFieldId])
+  @@map("field_relations")
+}
+
+// 4. 欄位值（EAV 變體，分列儲存避免型別丟失）
+//    註：entity_id 無 FK —— 實體記錄本身不落表，僅以 id + 欄位值存在；
+//    entity_type_id 為冗餘欄位，由寫入服務隨 field 定義同步（harness 規則）。
+model FieldValue {
+  id               String   @id @default(uuid()) @db.Uuid
+  entityId         String   @map("entity_id") @db.Uuid
+  entityTypeId     String   @map("entity_type_id") @db.Uuid
+  fieldId          String   @map("field_id") @db.Uuid
+  valueText        String?  @map("value_text") // 文字 / 日期 / select 選項值（multiple 存 JSON 陣列字串）
+  valueNumber      Decimal? @map("value_number") @db.Decimal(18, 6)
+  valueBoolean     Boolean? @map("value_boolean")
+  valueReferenceId String?  @map("value_reference_id") @db.Uuid
+  createdBy        String?  @map("created_by") @db.Uuid // 欄位可空（ON DELETE SET NULL）；業務寫入必非空，由服務層強制
+  updatedBy        String?  @map("updated_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  entityType EntityType      @relation(fields: [entityTypeId], references: [id], onDelete: Restrict)
+  field      FieldDefinition @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+
+  createdByUser User? @relation("FieldValueCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User? @relation("FieldValueUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@unique([entityId, fieldId])
+  // (entity_id) 前綴查詢由 @@unique 的 btree 覆蓋，不另建冗餘索引（CLAUDE.md：不要無腦全建）
+  @@index([createdBy])
+  @@map("field_values")
+}
+
+// 5. 關聯索引（加速「誰引用了我」的反向查找）
+//    註：一對一/一對多來源欄位每 (來源實體, 欄位) 僅一個目標值，故可唯一；
+//    未來 many_to_many（多目標陣列）需多行時，再以遷移移除該唯一約束。
+model RelationIndex {
+  id                 String   @id @default(uuid()) @db.Uuid
+  sourceEntityId     String   @map("source_entity_id") @db.Uuid
+  sourceFieldId      String   @map("source_field_id") @db.Uuid
+  targetEntityId     String   @map("target_entity_id") @db.Uuid
+  targetEntityTypeId String?  @map("target_entity_type_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@unique([sourceEntityId, sourceFieldId])
+  @@index([targetEntityId, targetEntityTypeId])
+  @@map("relation_index")
+}
+
+// 6. 寫入恢復日誌（先記意圖，再寫資料）
+//    註：user_id 故意不加 FK —— 交付清單要求「刪除用戶後日誌保留原 user_id」，
+//    有 FK 的話（SetNull 會清空、Restrict 會擋刪除）兩者無法兼得。
+model WriteRecoveryLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  idempotencyKey String    @unique @map("idempotency_key")
+  tableName      String    @map("table_name")
+  recordId       String?   @map("record_id") @db.Uuid
+  entityId       String?   @map("entity_id") @db.Uuid
+  action         String // INSERT / UPDATE / DELETE
+  payload        Json // 用戶原始輸入（完整、未轉換），恢復核心
+  beforeSnapshot Json?     @map("before_snapshot") // UPDATE/DELETE 寫入前行快照
+  status         String    @default("pending") // pending / succeeded / failed / recovered
+  errorCode      String?   @map("error_code")
+  errorMessage   String?   @map("error_message")
+  retryCount     Int       @default(0) @map("retry_count")
+  shardKey       String?   @map("shard_key") // 預留：分流目標分片標識
+  userId         String?   @map("user_id") @db.Uuid // 操作人；系統任務為 null
+  actorType      String    @default("user") @map("actor_type") // user / system / api_key
+  requestIp      String?   @map("request_ip") // Zod ip() 校驗；Prisma 無 inet scalar，以文字存
+  createdAt      DateTime  @default(now()) @map("created_at") // 意圖記錄時間
+  completedAt    DateTime? @map("completed_at") // 寫入確認時間
+
+  @@map("write_recovery_logs")
+  // 自訂索引（partial / 函數式）見 prisma/migrations 中的 custom_indexes 遷移：
+  //   idx_recovery_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')
+  //   idx_recovery_entity / idx_recovery_user / idx_recovery_created
+  //   idx_users_email_lower UNIQUE (lower(email))
+}

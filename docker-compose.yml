@@ -1,0 +1,27 @@
+# 開發階段：先只有 postgres。
+# 後續依 harness 規則加入 nextjs / redis / npm（proxy）：
+#   - Next.js 容器內 DATABASE_URL 指向 postgres:5432、REDIS_URL 指向 redis:6379
+#   - Redis 不對外發布端口；只有 NPM 發布 80/443
+#   - 生產環境 postgres 端口發布可移除（應用走 internal 網路）
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: db-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: db
+    ports:
+      # 僅綁 127.0.0.1，供宿主機開發遷移用；容器間走 5432
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
