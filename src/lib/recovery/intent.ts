@@ -1,7 +1,7 @@
-import { Prisma } from '../../generated/prisma/client.js';
-import { prisma } from '../db.js';
-import { classifyError, sanitizePayload } from './errors.js';
-import type { WriteWithRecoveryInput, WriteWithRecoveryResult } from './types.js';
+import { Prisma } from '../../generated/prisma/client';
+import { prisma } from '../db';
+import { classifyError, sanitizePayload } from './errors';
+import type { WriteWithRecoveryInput, WriteWithRecoveryResult } from './types';
 
 const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const IPV6_PATTERN = /^[0-9a-fA-F:]+$/;

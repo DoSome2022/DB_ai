@@ -1,8 +1,11 @@
-# 開發階段：先只有 postgres。
-# 後續依 harness 規則加入 nextjs / redis / npm（proxy）：
-#   - Next.js 容器內 DATABASE_URL 指向 postgres:5432、REDIS_URL 指向 redis:6379
-#   - Redis 不對外發布端口；只有 NPM 發布 80/443
-#   - 生產環境 postgres 端口發布可移除（應用走 internal 網路）
+# 網路拓撲（docs/ARCHITECTURE.md）：
+#   proxy 網路：NPM ↔ nextjs
+#   internal 網路：nextjs ↔ postgres / redis
+#   只有 NPM 發布 80/443 到宿主机；NPM 管理端口 81 綁 127.0.0.1
+# MongoDB（僅對話記錄）：T-006 延後，待 WhatsApp 對話功能開發時加入 internal 網路（不發布端口、副本集 rs0）
+
+name: db
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -13,15 +16,92 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: db
     ports:
-      # 僅綁 127.0.0.1，供宿主機開發遷移用；容器間走 5432
+      # 僅開發：宿主遷移/除錯用，綁 127.0.0.1（5433/5434/5435 已被他專案佔用）。
+      # 生產拓撲移除發布（只有 NPM 發布 80/443）
       - "127.0.0.1:5436:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/data:/var/lib/postgresql/data
+    networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d db"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-volumes:
-  postgres_data:
+  redis:
+    image: redis:7-alpine
+    container_name: db-redis
+    restart: unless-stopped
+    # 只讀快取：allkeys-lru + 256mb；不發布任何端口（禁止暴露到 proxy 網路或宿主机）
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    # 一次性遷移服務：容器啟動執行 prisma migrate deploy（禁止 db push）
+    build:
+      context: .
+      target: builder
+    image: db-nextjs-migrate
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/db?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+    restart: "no"
+
+  nextjs:
+    build:
+      context: .
+    image: db-nextjs
+    container_name: db-nextjs
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # 容器內連接串：postgres / redis 為服務名（hostname）
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/db?schema=public
+      REDIS_URL: redis://redis:6379
+    env_file:
+      # 密鑰（AUTH_SECRET 等）從本機 .env.local 注入（gitignored，不進映像）
+      - .env.local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - proxy
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q '\"status\":\"ok\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: db-npm
+    restart: unless-stopped
+    ports:
+      # 開發機 80 已被其他專案容器佔用 → 暫時對映 8081/8444；
+      # 正式部署（獨立主機）改回 80:80 / 443:443（HTTP-01 驗證需 80）
+      - "8081:80"
+      - "8444:443"
+      - "127.0.0.1:81:81" # 管理面板僅綁 127.0.0.1
+    volumes:
+      - ./npm/data:/data
+      - ./npm/letsencrypt:/etc/letsencrypt
+    networks: [proxy]
+
+networks:
+  proxy:
+  internal:

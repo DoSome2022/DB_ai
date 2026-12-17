@@ -1,8 +1,8 @@
-import { prisma } from '../db.js';
-import { MAX_REPLAY_RETRY, PENDING_TIMEOUT_MS } from '../constants.js';
-import { classifyError } from './errors.js';
-import { getExecutor } from './registry.js';
-import type { ReplayResult, WriteContext } from './types.js';
+import { prisma } from '../db';
+import { MAX_REPLAY_RETRY, PENDING_TIMEOUT_MS } from '../constants';
+import { classifyError } from './errors';
+import { getExecutor } from './registry';
+import type { ReplayResult, WriteContext } from './types';
 
 /**
  * pending 超時掃描：步驟 1 與 2 之間進程崩潰（或日誌狀態更新失敗）留下的 pending，

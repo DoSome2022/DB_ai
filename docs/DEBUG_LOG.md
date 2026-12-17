@@ -13,3 +13,32 @@
 - **根因**：raw SQL 遷移建立的普通索引未同步宣告回 schema.prisma
 - **解决**：三個索引用 `@@index(..., map: "idx_...")` 宣告進 schema.prisma，並從對齊遷移中移除 DROP 語句；partial（idx_recovery_status_retry）與函數式（idx_users_email_lower）Prisma 表達不了，保留在 raw SQL 遷移
 - **教训**：所有 Prisma 可表達的索引一律宣告在 schema；raw SQL 只留 Prisma 表達不了的（partial/函數式/表達式索引）
+
+## 2026-12-17 — Turbopack 無法解析 .js 後綴相對匯入
+- **现象**：`next build`（Turbopack）報 `Module not found: Can't resolve '../../../lib/db.js'`；tsc（moduleResolution bundler）卻通過
+- **根因**：Turbopack 不做 `.js → .ts` 重映射，而 Prisma 7 生成的 client 與本專案 lib 程式碼使用 `.js` 後綴相對匯入（NodeNext 慣例）
+- **解决**：src/ 與 scripts/ 全部相對匯入去後綴；`scripts/fix-prisma-imports.mjs` 在 prisma generate 後修正生成碼（掛進 postinstall 與 db:generate）
+- **教训**：Next 16 Turbopack 專案裡相對匯入一律無後綴；prisma generate 後必須跑修正腳本
+
+## 2026-12-17 — next.config CJS/ESM 衝突與 Next build 期執行模組頂層
+- **现象**：`module is not defined`（package.json `"type": "module"` 下 next.config.js 用 module.exports）；改 .cjs 又被拒（Next 16 只收 .js/.mjs/.ts）。後續容器內 build 失敗：collect page data 時 db.ts 頂層建立 PrismaClient 拋 `DATABASE_URL 未設定`
+- **根因**：Next 16 組態須 ESM 語法；且 build 期會執行路由模組頂層，不得在建置階段要求運行期機密
+- **解决**：next.config.js 改 ESM（export default）；db.ts 改惰性建立（Proxy + 首次使用才建 client）
+- **教训**：build 不應依賴 DATABASE_URL 等運行期環境；Next 16 組態用 ESM
+
+## 2026-12-17 — ioredis 在 health check 中「already connecting」與 Turbopack 打包破壞
+- **现象**：容器內 /api/health 的 redis 恆為 disconnected；容器內直接跑 ioredis 卻 PONG 正常。錯誤訊息：`Redis is already connecting/connected`
+- **根因**：兩個疊加問題——(1) Turbopack 打包 ioredis 破壞其動態 require，需 `serverExternalPackages: ["ioredis"]`；(2) 每個請求都呼叫 `connect()`，連線中/已連線時 ioredis v6 直接拋錯
+- **解决**：next.config 設 serverExternalPackages；health check 改事件驅動 `waitForReady`（首次觸發連線、並發請求共用同一連線過程、timeout 收斂）
+- **教训**：含動態 require 的 Node 套件（ioredis）在 Turbopack 下需聲明外部；重複呼叫 connect() 不冪等，以 ready 事件為準
+
+## 2026-12-17 — compose 共用 image 名稱被 builder target 覆蓋
+- **现象**：db-nextjs 容器重啟循環，/app 內是 builder 內容（無 server.js）
+- **根因**：migrate（target: builder）與 nextjs（runner）共用 image: db-nextjs，後建者覆蓋前者
+- **解决**：migrate 改用獨立映像名 db-nextjs-migrate
+- **教训**：compose 多服務共用映像時，不同 build target 必須用不同 image 名稱
+
+## 2026-12-17 — 開發機 80 埠被其他專案佔用
+- **现象**：NPM 綁 80 失敗（docker 其他容器已佔用 80）
+- **解决**：開發機暫用 8081:80 / 8444:443 對映，compose 註明正式部署改回 80/443（HTTP-01 驗證需 80）
+- **教训**：共享開發機上多專案端口需錯開；正式拓撲仍以 harness 的 80/443 為準

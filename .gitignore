@@ -13,6 +13,11 @@ build/
 # generated prisma client
 src/generated/
 
+# docker bind-mount 資料目錄
+postgres/data/
+npm/data/
+npm/letsencrypt/
+
 # misc
 *.tsbuildinfo
 .DS_Store

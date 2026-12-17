@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { WriteAction } from '../constants.js';
-import { WriteError } from '../recovery/errors.js';
-import { formatZodIssues, validateValue } from '../validation/field-config.js';
-import type { Tx, WriteContext, WriteExecutionResult } from '../recovery/types.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import type { WriteAction } from '../constants';
+import { WriteError } from '../recovery/errors';
+import { formatZodIssues, validateValue } from '../validation/field-config';
+import type { Tx, WriteContext, WriteExecutionResult } from '../recovery/types';
+import { Prisma } from '../../generated/prisma/client';
 
 // field_values 寫入執行器（同時服務正常寫入與重放）。
 // 規則（harness）：

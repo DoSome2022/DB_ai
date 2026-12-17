@@ -1,5 +1,5 @@
-import type { Prisma } from '../../generated/prisma/client.js';
-import type { ActorType, WriteAction } from '../constants.js';
+import type { Prisma } from '../../generated/prisma/client';
+import type { ActorType, WriteAction } from '../constants';
 
 /** Prisma 互動式事務客戶端（業務寫入在事務內執行） */
 export type Tx = Prisma.TransactionClient;

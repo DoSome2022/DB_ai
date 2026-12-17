@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Prisma } from '../../generated/prisma/client.js';
-import { ValidationError } from '../validation/field-config.js';
+import { Prisma } from '../../generated/prisma/client';
+import { ValidationError } from '../validation/field-config';
 
 /** 業務寫入層的預期錯誤：code 直接作為恢復日誌 error_code */
 export class WriteError extends Error {

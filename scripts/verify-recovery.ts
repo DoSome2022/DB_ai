@@ -5,15 +5,15 @@
 import '../src/lib/env.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { prisma } from '../src/lib/db.js';
-import { writeWithRecovery } from '../src/lib/recovery/intent.js';
-import { replayLog, sweepPending, sweepReplay } from '../src/lib/recovery/replay.js';
-import { sanitizePayload } from '../src/lib/recovery/errors.js';
-import { validateConfig, validateValue, ValidationError } from '../src/lib/validation/field-config.js';
-import { executeFieldValuesWrite } from '../src/lib/field-values/write.js';
-import { MAX_REPLAY_RETRY, TABLE_FIELD_VALUES } from '../src/lib/constants.js';
-import type { Prisma } from '../src/generated/prisma/client.js';
-import type { WriteContext, WriteExecutor } from '../src/lib/recovery/types.js';
+import { prisma } from '../src/lib/db';
+import { writeWithRecovery } from '../src/lib/recovery/intent';
+import { replayLog, sweepPending, sweepReplay } from '../src/lib/recovery/replay';
+import { sanitizePayload } from '../src/lib/recovery/errors';
+import { validateConfig, validateValue, ValidationError } from '../src/lib/validation/field-config';
+import { executeFieldValuesWrite } from '../src/lib/field-values/write';
+import { MAX_REPLAY_RETRY, TABLE_FIELD_VALUES } from '../src/lib/constants';
+import type { Prisma } from '../src/generated/prisma/client';
+import type { WriteContext, WriteExecutor } from '../src/lib/recovery/types';
 
 interface Check {
   name: string;

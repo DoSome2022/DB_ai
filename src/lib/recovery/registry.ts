@@ -1,7 +1,7 @@
-import { TABLE_FIELD_VALUES } from '../constants.js';
-import type { WriteAction } from '../constants.js';
-import { executeFieldValuesWrite } from '../field-values/write.js';
-import type { WriteExecutor } from './types.js';
+import { TABLE_FIELD_VALUES } from '../constants';
+import type { WriteAction } from '../constants';
+import { executeFieldValuesWrite } from '../field-values/write';
+import type { WriteExecutor } from './types';
 
 /**
  * 重放執行器註冊表：依 table_name + action 找回轉換邏輯。
