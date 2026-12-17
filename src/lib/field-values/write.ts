@@ -3,6 +3,7 @@ import type { WriteAction } from '../constants.js';
 import { WriteError } from '../recovery/errors.js';
 import { formatZodIssues, validateValue } from '../validation/field-config.js';
 import type { Tx, WriteContext, WriteExecutionResult } from '../recovery/types.js';
+import { Prisma } from '../../generated/prisma/client.js';
 
 // field_values 寫入執行器（同時服務正常寫入與重放）。
 // 規則（harness）：
@@ -97,6 +98,7 @@ export async function executeFieldValuesWrite(
     referenceTargetTypeId = relation.targetEntityTypeId;
   }
 
+  // 按 dataType 只寫對應值列，其餘留 NULL（禁止同一行填多個值列）
   const valueData = {
     valueText:
       normalized.kind === 'text' || normalized.kind === 'date' || normalized.kind === 'select'
@@ -105,6 +107,8 @@ export async function executeFieldValuesWrite(
     valueNumber: normalized.kind === 'number' ? normalized.number : null,
     valueBoolean: normalized.kind === 'boolean' ? normalized.boolean : null,
     valueReferenceId: normalized.kind === 'reference' ? normalized.referenceId : null,
+    // 註：可空 Json 欄位的 SQL NULL 用 Prisma.JsonNull（JS null 會存成 JSON null）
+    valueJson: normalized.kind === 'json' ? (normalized.json as Prisma.InputJsonValue) : Prisma.JsonNull,
   };
 
   if (action === 'INSERT') {

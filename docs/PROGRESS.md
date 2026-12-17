@@ -1,0 +1,19 @@
+# 项目进度
+
+## 当前阶段
+- [x] Schema 對齊新文檔 — 完成（2026-12-17）
+
+## 里程碑
+| 阶段 | 状态 | 开始 | 完成 | 备注 |
+|---|---|---|---|---|
+| 环境初始化 | ✅ 已完成 | 2026-12-17 | 2026-12-17 | Node 22、Postgres 容器（127.0.0.1:5436）、Prisma 7.10.1 |
+| Schema 建立 | ✅ 已完成 | 2026-12-17 | 2026-12-17 | 9 表（含 value_json）、無 sessions、user_id FK；3 個遷移 |
+| 用户系统 | ⬜ 未开始 | | | |
+| 恢复日志 | ✅ 已完成 | 2026-12-17 | 2026-12-17 | withRecovery + 重放 + 冪等，冒煙測試 35/35 |
+| MongoDB 对话记录 | ⬜ 未开始 | | | |
+| Docker/NPM | ⬜ 未开始 | | | |
+
+## 最近更新
+- 2026-12-17：Schema 對齊新文檔完成——`json` data_type（value_json + config.schema 校驗）、移除 sessions 表、user_id FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
+- 2026-12-17：總綱與 L1 文檔全面更新（新增 json data_type、MongoDB 对话记录、无状态 JWT/不建 sessions 表）
+- 2026-12-17：完成 Prisma schema 與寫入恢復機制初版，冒煙測試 30/30 通過，git 初始提交

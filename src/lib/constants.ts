@@ -1,6 +1,6 @@
 // 領域常數：與 CLAUDE.md schema 設計對應（DB 以 text 儲存，應用層以常數收斂取值）
 
-export const DATA_TYPES = ['text', 'number', 'boolean', 'date', 'reference', 'select'] as const;
+export const DATA_TYPES = ['text', 'number', 'boolean', 'date', 'reference', 'select', 'json'] as const;
 export type DataType = (typeof DATA_TYPES)[number];
 
 export const RELATION_TYPES = ['one_to_one', 'one_to_many', 'many_to_many'] as const;

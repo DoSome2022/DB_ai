@@ -32,7 +32,8 @@ model User {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   accounts Account[]
-  sessions Session[]
+
+  recoveryLogs WriteRecoveryLog[] @relation("RecoveryLogUser")
 
   entityTypesCreated      EntityType[]      @relation("EntityTypeCreatedBy")
   entityTypesUpdated      EntityType[]      @relation("EntityTypeUpdatedBy")
@@ -70,20 +71,7 @@ model Account {
   @@map("accounts")
 }
 
-// JWT 策略下不使用（CLAUDE.md：sessions 表可不建），
-// 保留以符合 Auth.js Prisma Adapter 的完整型別介面。
-model Session {
-  id           String   @id @default(uuid()) @db.Uuid
-  sessionToken String   @unique @map("session_token")
-  userId       String   @map("user_id") @db.Uuid
-  expires      DateTime
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@map("sessions")
-}
+// 無狀態約束（docs/AUTH.md）：JWT 存 Cookie auth_token，不建 sessions 表
 
 model VerificationToken {
   identifier String
@@ -124,7 +112,7 @@ model FieldDefinition {
   entityTypeId String   @map("entity_type_id") @db.Uuid
   name         String
   slug         String
-  dataType     String   @map("data_type") // text / number / boolean / date / reference / select
+  dataType     String   @map("data_type") // text / number / boolean / date / reference / select / json
   config       Json? // 類型相關配置（select 選項、number min/max、text regex 等），寫入前 Zod 按 dataType 分支校驗
   isRequired   Boolean  @default(false) @map("is_required")
   sortOrder    Int      @default(0) @map("sort_order")
@@ -174,6 +162,7 @@ model FieldRelation {
 }
 
 // 4. 欄位值（EAV 變體，分列儲存避免型別丟失）
+//    規則：按 dataType 只寫對應值列，其餘留 NULL，禁止同一行填多個值列。
 //    註：entity_id 無 FK —— 實體記錄本身不落表，僅以 id + 欄位值存在；
 //    entity_type_id 為冗餘欄位，由寫入服務隨 field 定義同步（harness 規則）。
 model FieldValue {
@@ -185,6 +174,7 @@ model FieldValue {
   valueNumber      Decimal? @map("value_number") @db.Decimal(18, 6)
   valueBoolean     Boolean? @map("value_boolean")
   valueReferenceId String?  @map("value_reference_id") @db.Uuid
+  valueJson        Json?    @map("value_json") // data_type = json 時存任意結構 JSON 物件（結構不可預測，如消息體式嵌套）
   createdBy        String?  @map("created_by") @db.Uuid // 欄位可空（ON DELETE SET NULL）；業務寫入必非空，由服務層強制
   updatedBy        String?  @map("updated_by") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at")
@@ -219,8 +209,6 @@ model RelationIndex {
 }
 
 // 6. 寫入恢復日誌（先記意圖，再寫資料）
-//    註：user_id 故意不加 FK —— 交付清單要求「刪除用戶後日誌保留原 user_id」，
-//    有 FK 的話（SetNull 會清空、Restrict 會擋刪除）兩者無法兼得。
 model WriteRecoveryLog {
   id             String    @id @default(uuid()) @db.Uuid
   idempotencyKey String    @unique @map("idempotency_key")
@@ -235,15 +223,20 @@ model WriteRecoveryLog {
   errorMessage   String?   @map("error_message")
   retryCount     Int       @default(0) @map("retry_count")
   shardKey       String?   @map("shard_key") // 預留：分流目標分片標識
-  userId         String?   @map("user_id") @db.Uuid // 操作人；系統任務為 null
+  userId         String?   @map("user_id") @db.Uuid // 操作人；系統任務為 null；ON DELETE SET NULL
   actorType      String    @default("user") @map("actor_type") // user / system / api_key
-  requestIp      String?   @map("request_ip") // Zod ip() 校驗；Prisma 無 inet scalar，以文字存
+  requestIp      String?   @map("request_ip") // 寫入時 IP 校驗；Prisma 無 inet scalar，以文字存
+
+  user User? @relation("RecoveryLogUser", fields: [userId], references: [id], onDelete: SetNull)
   createdAt      DateTime  @default(now()) @map("created_at") // 意圖記錄時間
   completedAt    DateTime? @map("completed_at") // 寫入確認時間
 
+  // 可表達的索引宣告在此，避免 Prisma 將 raw SQL 遷移建的索引視為漂移而刪除
+  @@index([entityId, createdAt(sort: Desc)], map: "idx_recovery_entity")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_recovery_user")
+  @@index([createdAt], map: "idx_recovery_created")
   @@map("write_recovery_logs")
-  // 自訂索引（partial / 函數式）見 prisma/migrations 中的 custom_indexes 遷移：
+  // Prisma 表達不了的索引見 prisma/migrations 中的 custom_indexes 遷移：
   //   idx_recovery_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')
-  //   idx_recovery_entity / idx_recovery_user / idx_recovery_created
   //   idx_users_email_lower UNIQUE (lower(email))
 }

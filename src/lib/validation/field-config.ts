@@ -39,7 +39,29 @@ export interface SelectConfig {
 }
 export type ReferenceConfig = Record<string, never>; // 目標實體類型由 field_relations 定義
 
-export type FieldConfig = TextConfig | NumberConfig | BooleanConfig | DateConfig | SelectConfig | ReferenceConfig;
+/**
+ * json 型別：值存 field_values.value_json，結構可完全不可預測（如消息體式任意嵌套）。
+ * - schema：可選 JSON Schema（支援子集：type object / properties / required，
+ *   屬性型別 string|number|integer|boolean|object|array），寫入前 Zod 校驗；
+ *   未聲明則只校驗「是合法 JSON 物件」。未宣告的額外鍵保留（passthrough）。
+ * - indexKeys：需要按內部鍵篩選時聲明的鍵路徑列表，發布欄位定義時據此建表達式索引。
+ */
+export interface JsonSchemaProperty {
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array';
+  properties?: Record<string, JsonSchemaProperty>;
+  items?: JsonSchemaProperty;
+}
+export interface JsonSchemaObject {
+  type?: 'object';
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+}
+export interface JsonConfig {
+  schema?: JsonSchemaObject;
+  indexKeys?: string[];
+}
+
+export type FieldConfig = TextConfig | NumberConfig | BooleanConfig | DateConfig | SelectConfig | ReferenceConfig | JsonConfig;
 
 const textConfigSchema = z
   .object({
@@ -75,6 +97,28 @@ const selectConfigSchema = z
 
 const referenceConfigSchema = z.object({}).strict();
 
+const jsonPropertySchema: z.ZodType<JsonSchemaProperty> = z.lazy(() =>
+  z.object({
+    type: z.enum(['string', 'number', 'integer', 'boolean', 'object', 'array']),
+    properties: z.record(z.string(), jsonPropertySchema).optional(),
+    items: jsonPropertySchema.optional(),
+  }),
+);
+
+const jsonConfigSchema = z
+  .object({
+    schema: z
+      .object({
+        type: z.literal('object').optional(),
+        properties: z.record(z.string(), jsonPropertySchema).optional(),
+        required: z.array(z.string()).optional(),
+      })
+      .passthrough()
+      .optional(),
+    indexKeys: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
 const CONFIG_SCHEMAS = {
   text: textConfigSchema,
   number: numberConfigSchema,
@@ -82,7 +126,41 @@ const CONFIG_SCHEMAS = {
   date: dateConfigSchema,
   select: selectConfigSchema,
   reference: referenceConfigSchema,
+  json: jsonConfigSchema,
 } as const;
+
+/** 將 config.schema（JSON Schema 子集）轉成 Zod schema；未知型別降級為 z.unknown()（不阻擋寫入） */
+function jsonPropertyToZod(prop: JsonSchemaProperty): z.ZodType {
+  switch (prop.type) {
+    case 'string':
+      return z.string();
+    case 'number':
+      return z.number();
+    case 'integer':
+      return z.number().int();
+    case 'boolean':
+      return z.boolean();
+    case 'object':
+      return prop.properties !== undefined ? jsonSchemaToZod(prop as unknown as JsonSchemaObject) : z.record(z.string(), z.unknown());
+    case 'array':
+      return z.array(prop.items !== undefined ? jsonPropertyToZod(prop.items) : z.unknown());
+    default:
+      return z.unknown();
+  }
+}
+
+function jsonSchemaToZod(schema: JsonSchemaObject): z.ZodType {
+  const requiredKeys = new Set(schema.required ?? []);
+  const properties: Record<string, z.ZodType> = {};
+  if (schema.properties !== undefined) {
+    for (const [key, prop] of Object.entries(schema.properties)) {
+      const base = jsonPropertyToZod(prop);
+      properties[key] = requiredKeys.has(key) ? base : base.optional();
+    }
+  }
+  // 未宣告的額外鍵保留：消息體式結構不可預測，寫入後不丟鍵
+  return z.object(properties).passthrough();
+}
 
 function isDataType(value: string): value is keyof typeof CONFIG_SCHEMAS {
   return value in CONFIG_SCHEMAS;
@@ -150,6 +228,16 @@ export function validateConfig(dataType: string, config: unknown): FieldConfig {
       throw new ValidationError('INVALID_CONFIG', 'date config: min 不能大於 max');
     }
   }
+  if (dataType === 'json') {
+    const c = parsed as JsonConfig;
+    if (c.schema !== undefined) {
+      try {
+        jsonSchemaToZod(c.schema); // 發布前確認 schema 可轉換
+      } catch (err) {
+        throw new ValidationError('INVALID_CONFIG', `json config: schema 無法轉換 — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
   return parsed;
 }
 
@@ -161,7 +249,8 @@ export type NormalizedValue =
   | { kind: 'boolean'; boolean: boolean }
   | { kind: 'date'; text: string }
   | { kind: 'select'; text: string } // multiple 時存 JSON 陣列字串
-  | { kind: 'reference'; referenceId: string };
+  | { kind: 'reference'; referenceId: string }
+  | { kind: 'json'; json: Record<string, unknown> };
 
 /** value_number 為 DECIMAL(18,6)：整數位最多 12 位 */
 const MAX_NUMBER_MAGNITUDE = 1e12;
@@ -251,6 +340,27 @@ export function validateValue(dataType: string, config: unknown, value: unknown)
         throw new ValidationError('INVALID_VALUE', 'reference 值必須是 UUID');
       }
       return { kind: 'reference', referenceId: parsed.data };
+    }
+
+    case 'json': {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw new ValidationError('INVALID_VALUE', 'json 值必須是 JSON 物件（非陣列、非 null）');
+      }
+      let normalized: Record<string, unknown>;
+      try {
+        normalized = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+      } catch {
+        throw new ValidationError('INVALID_VALUE', 'json 值必須可 JSON 序列化');
+      }
+      const c = cfg as JsonConfig;
+      if (c.schema !== undefined) {
+        const result = jsonSchemaToZod(c.schema).safeParse(normalized);
+        if (!result.success) {
+          throw new ValidationError('INVALID_VALUE', `json 值不符合 config.schema: ${formatZodIssues(result.error)}`);
+        }
+        return { kind: 'json', json: result.data as Record<string, unknown> };
+      }
+      return { kind: 'json', json: normalized };
     }
 
     default:

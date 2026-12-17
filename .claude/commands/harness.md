@@ -1,130 +1,182 @@
-Harness 工具：项目建立注意事项
-以下为 Claude 建立本项目时必须遵守的规则清单。
+# Harness：执行清单
 
-环境与初始化
-□ create-next-app 初始化 Next.js 16，App Router 模式
-□ 安装：prisma、@prisma/client、next-auth@beta、@auth/prisma-adapter、@neondatabase/serverless 或 pg、ioredis、zod、bcrypt（或 argon2）
-□ DATABASE_URL、REDIS_URL、AUTH_SECRET 写入 .env.local，.env.local 加入 .gitignore
-□ Prisma 用 pg 驱动连接 Docker 内 Postgres；连接串指向 postgres:5432
-□ prisma generate 加入 postinstall 或构建步骤
-Prisma 实现规则
-□ 所有表主键 String @id @default(uuid())，字段用 @map 映射到 snake_case 列名
-□ 用 @@map 映射表名到 snake_case
-□ field_definitions：@@unique([entityTypeId, slug])
-□ field_values：@@unique([entityId, fieldId])
-□ field_values.entityTypeId 冗余字段必须随 entityId 同步写入
-□ config 用 Prisma Json 类型，写入前用 Zod 按 dataType 分支校验
-□ dataType = reference 的字段，valueReferenceId 必须非空，写入前校验目标实体存在
-□ 用户关联用 onDelete: SetNull，禁止 Cascade（保留数据归属历史）
-□ on_delete 关联行为在应用层实现，删除实体前检查 relation_index
-迁移与开发流程
-□ 开发期用 prisma migrate dev，生产环境用 prisma migrate deploy
-□ 禁止在生产环境用 prisma db push
-□ 迁移文件提交到版本控制
-□ 每次 schema 变更后跑 prisma generate，检查类型是否破坏现有查询
-□ 容器启动时执行 prisma migrate deploy 而非 migrate dev
-写入恢复日志规则（核心）
-写入顺序：先记意图，再写数据
-□ 禁止先写业务数据再记 log。必须：
-事务外先插入 write_recovery_logs，status = 'pending'，写入完整 payload
-执行实际业务写入（事务内）
-成功 → 更新 log status = 'succeeded'，completedAt = now()
-失败 → 更新 log status = 'failed'，记录 errorCode、errorMessage
-□ 步骤 1 与 2 之间进程崩溃 → 残留 pending，恢复任务扫描超时记录转 failed，payload 不丢
-□ 事务回滚 → 标记 failed，payload 可重放
-□ idempotency_key 服务端生成（crypto.randomUUID()），重放前检查该 key 未 succeeded
-重放机制
-□ 恢复任务（cron 或手动）扫描 status = 'failed' 且 retry_count < MAX_RETRY
-□ 重放用 payload 重新构造写入，校验 idempotency_key 未成功过
-□ 成功 → status = 'recovered'；失败 → retry_count++，超上限转人工
-□ shard_key 在分流后用于路由到正确分片重放
-□ 重放写入的数据，created_by 继承原日志 user_id，actor_type = 'system'
-禁止事项
-□ 禁止 payload 存转换后的数据（如 Prisma 插入对象），必须存用户原始输入，转换逻辑重放时重新执行
-□ 禁止用 Redis 存恢复日志
-□ 禁止对 write_recovery_logs 自身做恢复记录（避免递归）
-□ 禁止 succeeded 后立即物理删除，保留至少 24h 再清理
-□ 禁止重放时跳过 idempotency_key 检查
-□ 禁止 payload 中存密码、token、密钥明文，写入前脱敏
-用户系统规则
-认证
-□ Auth.js v5 + Prisma Adapter，JWT 会话策略
-□ AUTH_SECRET 环境变量注入，禁止硬编码
-□ 密码用 bcrypt/argon2 哈希，禁止明文或可逆加密
-□ 登录失败统一返回"邮箱或密码错误"，不泄露邮箱是否存在
-□ 首个 admin 通过 seed 脚本创建，凭证从环境变量读，不写死代码
-□ 角色变更后旧 JWT 需在 TTL（≤ 15 分钟）内失效或强制刷新
-权限
-□ 权限校验在 Server Action / Route Handler 入口执行，不依赖 UI 隐藏
-□ 统一 requireRole(session, ['admin']) 守卫函数，禁止散落 if (session.role === ...)
-□ viewer 写 field_values 返回 403；未登录返回 401
-□ 禁止客户端权限判断作为唯一防线
-数据归属
-□ INSERT 时 created_by 和 updated_by 都设为当前用户 ID
-□ UPDATE 只更新 updated_by，created_by 不变
-□ 系统任务 updated_by 留 null，actor_type = 'system'
-□ field_values.created_by 必须非空；系统重放继承原始日志 user_id
-□ 禁止信任客户端传入的用户 ID，一律从 auth() 取 session.user.id
-Redis 缓存实现规则
-□ 多实例自托管用 Redis 共享缓存处理器，推荐 @mirunamu/next-redis-cache 或自实现 cacheHandler
-□ cacheMaxMemorySize: 0，强制所有实例从 Redis 读
-□ 单条 Redis 命令超时 ≤ 2s，连接失败降级到构建输出/数据库直查
-□ Redis 用 allkeys-lru 淘汰策略，maxmemory 256mb
-□ 禁止 Redis 暴露到 proxy 网络或宿主机
-Docker Compose 配置要点
-□ Next.js 多阶段 Dockerfile，最终基于 node:22-alpine，非 root 用户 nextjs（UID 1001）
-□ output: "standalone"，只复制 .next/standalone、.next/static、public
-□ 环境变量通过 environment 注入，不在构建阶段写入（NEXT_PUBLIC_* 除外）
-□ 健康检查端点 /api/health 验证 Redis 与数据库可达
-□ Redis 不发布端口；NPM 管理端口只绑 127.0.0.1:81
-□ NPM 的 data 与 letsencrypt 卷必须持久化
-NPM 配置规则
-字段	值
-Forward Hostname	nextjs（容器名）
-Forward Port	3000
-Websockets	开启
-SSL	Let's Encrypt，Force SSL + HTTP/2
-502 排查：检查同 proxy 网络、容器名拼写
+> Claude 开始新 task 前必须读本文件（或调用 `/harness`）。所有条目为强制规则。
 
-证书失败：A 记录指向、80 端口可达（HTTP-01 验证）
+## 工作流
+会话开始 → 读 CLAUDE.md → 读 docs/PROGRESS.md → 读 docs/TASKS.md
+→ 读 docs/READING_STATE.md → 按 task 类型读 L1 文档
+→ 读本文件 → 确认当前 task → 编码
+→ 更新 PROGRESS.md / TASKS.md / READING_STATE.md
+→ 有问题则追加 DEBUG_LOG.md / ERROR_LOG.md
 
-端口冲突：sudo ss -tlnp | grep ':80 '
+text
 
-禁止事项（汇总）
-□ 禁止用 MongoDB 或纯文档数据库替代 Postgres
-□ 禁止应用层手写 join 替代 field_relations 关系约束
-□ 禁止 field_values 所有值塞进单个 text 列
-□ 禁止未建索引对 field_values 做跨实体聚合
-□ 禁止跳过 Zod 校验直接写 config JSONB
-□ 禁止用 CASCADE 删除用户关联数据
-□ 禁止 Redis 存业务数据或恢复日志
-交付前验证清单
-数据库与自定义字段
-□ 创建 entity_type，挂载 3 种以上 data_type 字段，写入读回成功
-□ 创建 reference 字段指向另一实体，relation_index 正确记录
-□ 删除被引用实体时 on_delete = restrict 正确阻断
-□ 查询某实体全部字段无 N+1（检查查询日志）
-恢复日志
-□ 模拟写入失败（唯一约束冲突）：status = 'failed'，payload 与用户输入一致
-□ 修复后触发重放：变为 recovered，业务数据正确恢复
-□ 重复提交同一 idempotency_key：不产生重复业务数据
-□ 写入中 kill 进程：重启后恢复任务将超时 pending 转 failed，payload 完整可重放
-□ payload 仅原始用户输入，不含转换后对象
-□ 恢复任务扫描走 idx_recovery_status_retry（EXPLAIN 验证）
-用户系统
-□ 未登录写接口 401，viewer 写接口 403
-□ 创建 field_values 后 created_by/updated_by 为当前用户 ID
-□ 更新后 created_by 不变，updated_by 为更新者
-□ 删除用户后数据仍存在，created_by 为 null，日志保留原 user_id
-□ 修改角色后旧 JWT 在 TTL 内失效或刷新生效
-□ 登录失败响应不区分"邮箱不存在"与"密码错误"
-□ 重放数据 created_by 继承原日志 user_id，actor_type = 'system'
-基础设施
-□ docker compose up -d 后 NPM、Next.js、Postgres、Redis 均 healthy
-□ curl -I http://localhost/api/health 返回 200，含 redis: connected 与 db: connected
-□ 通过 NPM 域名访问，HTTPS 有效，Force SSL 生效
-□ 停止 Redis 后应用仍可响应（降级），不返回 500
-□ 只有 NPM 发布宿主机端口（80/443/127.0.0.1:81）
-□ Next.js 容器内 REDIS_URL 指向 redis://redis:6379，DATABASE_URL 指向 postgres://...@postgres:5432/...
-□ NPM 卷在 down && up 后配置与证书保留
-□ 容器启动时执行 prisma migrate deploy 成功
+未读完上述文件前**禁止编码**。
+
+## 环境与初始化
+
+- [ ] `create-next-app` 初始化 Next.js 16，App Router
+- [ ] 安装：`prisma`、`@prisma/client`、`next-auth@beta`、`@auth/prisma-adapter`、`pg`、`ioredis`、`mongodb`、`zod`、`bcrypt`（或 `argon2`）
+- [ ] `DATABASE_URL`、`REDIS_URL`、`MONGODB_URI`、`AUTH_SECRET` 写入 `.env.local`，加入 `.gitignore`
+- [ ] Prisma 用 `pg` 驱动连接 Docker 内 Postgres，连接串指向 `postgres:5432`
+- [ ] MongoDB 客户端连接 `mongo:27017`，连接串带 `replicaSet=rs0`
+- [ ] `prisma generate` 加入 `postinstall` 或构建步骤
+- [ ] 创建 `docs/` 下全部文件（含 `CONVERSATION.md`）且非空
+
+## Prisma 实现规则
+
+- [ ] 主键 `String @id @default(uuid())`，`@map` 映射 snake_case 列名，`@@map` 映射表名
+- [ ] `field_definitions`：`@@unique([entityTypeId, slug])`
+- [ ] `field_values`：`@@unique([entityId, fieldId])`
+- [ ] `field_values.entityTypeId` 冗余字段随 `entityId` 同步写入
+- [ ] `config` 用 `Json` 类型，写入前 Zod 按 `dataType` 分支校验
+- [ ] `dataType = reference` 时 `valueReferenceId` 非空，写入前校验目标实体存在
+- [ ] `dataType = json` 时写 `value_json`，按 `config.schema`（若声明）做 Zod 校验；未声明则校验为合法 JSON 对象
+- [ ] `field_values` 按 `dataType` 只写对应值列，其余留 NULL，**禁止**同一行填多个值列
+- [ ] 用户关联用 `onDelete: SetNull`，**禁止** `Cascade`
+- [ ] `on_delete` 关联行为在应用层实现，删除实体前检查 `relation_index`
+
+## 迁移与开发流程
+
+- [ ] 开发期 `prisma migrate dev`，生产 `prisma migrate deploy`
+- [ ] **禁止**生产环境 `prisma db push`
+- [ ] 迁移文件提交版本控制
+- [ ] schema 变更后跑 `prisma generate`，检查类型是否破坏现有查询
+- [ ] 容器启动执行 `prisma migrate deploy`
+
+## 写入恢复日志
+
+- [ ] **先记意图再写数据**：事务外插 `pending` → 事务内写入 → 成功 `succeeded` / 失败 `failed`
+- [ ] `idempotency_key` 服务端生成，重放前检查未 `succeeded`
+- [ ] `payload` 只存用户原始输入
+- [ ] 恢复任务扫描 `failed` 且 `retry_count < MAX_RETRY`
+- [ ] 重放成功 `recovered`；失败 `retry_count++`
+- [ ] 重放数据 `created_by` 继承原日志 `user_id`，`actor_type = 'system'`
+- [ ] **禁止** Redis 存恢复日志、**禁止**对日志自身做恢复记录、**禁止** `payload` 存敏感明文
+- [ ] **禁止**对话记录走 `write_recovery_logs`（恢复日志只覆盖 PostgreSQL 写入）
+
+## 用户系统与认证
+
+- [ ] **无状态**：不用 session 表、不用 Redis session、不用 `express-session`
+- [ ] JWT 自包含 `userId` + 过期时间，签名验证
+- [ ] JWT 存 Cookie `auth_token`，`HttpOnly`/`Secure`（生产）/`SameSite`/`Path=/`
+- [ ] **禁止** JWT 进响应体或 `localStorage`
+- [ ] Auth.js v5 + Prisma Adapter，JWT 策略，不建 `sessions` 表
+- [ ] `AUTH_SECRET` 环境变量，密码 `bcrypt`/`argon2`，登录失败不泄露邮箱
+- [ ] 首个 admin 通过 seed 脚本，凭证从环境变量读
+- [ ] 角色变更后旧 JWT TTL（≤ 15 分钟）内失效
+- [ ] 权限在 Server Action / Route Handler 入口校验，统一 `requireRole()` 守卫
+- [ ] INSERT 设 `created_by`/`updated_by`；UPDATE 只改 `updated_by`
+- [ ] **禁止**信任客户端传入用户 ID，一律从 `auth()` 取 `session.user.id`
+
+## 安全响应头
+
+- [ ] `next.config.js` 的 `headers()` 配置五个头
+- [ ] CSP 先 Report-Only；HSTS 仅生产
+
+## Redis 缓存
+
+- [ ] Redis 共享缓存处理器，`cacheMaxMemorySize: 0`
+- [ ] 命令超时 ≤ 2s，失败降级
+- [ ] `allkeys-lru`，`maxmemory 256mb`
+- [ ] **禁止** Redis 暴露到 `proxy` 网络或宿主机
+
+## MongoDB（仅对话记录）
+
+- [ ] MongoDB 容器加入 `internal` 网络，不发布端口，数据卷持久化
+- [ ] 启用副本集（`--replSet rs0`），`MONGODB_URI` 带 `replicaSet=rs0`
+- [ ] 集合：`messages`、`conversations`，索引按 `docs/CONVERSATION.md`
+- [ ] 对话文档引用实体存 `entity_id` 字符串，**禁止**跨库原子事务
+- [ ] 对话写入不走 `write_recovery_logs`，由 MongoDB 副本集与驱动重试保证
+- [ ] 生产启用 `MONGO_INITDB_ROOT_USERNAME` / `MONGO_INITDB_ROOT_PASSWORD`
+- [ ] **禁止** MongoDB 暴露到 `proxy` 网络或宿主机
+- [ ] **禁止** MongoDB 存关系模型数据（字段定义、字段值、恢复日志、用户）
+
+## Docker / NPM
+
+- [ ] 多阶段 Dockerfile，`node:22-alpine`，非 root 用户
+- [ ] `output: "standalone"`
+- [ ] 健康检查 `/api/health` 验证 PostgreSQL、Redis、MongoDB 三者可达
+- [ ] 只有 NPM 发布宿主机端口（80/443/127.0.0.1:81）
+- [ ] NPM 卷持久化；PostgreSQL 卷持久化；MongoDB 卷持久化
+- [ ] NPM 转发 `nextjs:3000`，Websockets 开启，Let's Encrypt + Force SSL
+
+## 文档维护
+
+| 文件 | 何时更新 |
+|---|---|
+| `docs/PROGRESS.md` | 里程碑状态变化 |
+| `docs/TASKS.md` | 任务开始/完成 |
+| `docs/DEBUG_LOG.md` | 排查问题解决后 |
+| `docs/ERROR_LOG.md` | 捕获运行期错误 |
+| `docs/READING_STATE.md` | 每次会话读完文档后 |
+
+## 禁止事项汇总
+
+- [ ] **禁止** MongoDB 承载关系模型数据（entity_types / field_definitions / field_relations / field_values / write_recovery_logs / 用户系统）
+- [ ] **禁止**跨 PostgreSQL 与 MongoDB 做原子事务
+- [ ] **禁止**对话记录走 `write_recovery_logs`
+- [ ] **禁止**应用层手写 join 替代 `field_relations`
+- [ ] **禁止** `field_values` 所有值塞进单个 `text` 列
+- [ ] **禁止**未建索引对 `field_values` 跨实体聚合
+- [ ] **禁止**跳过 Zod 校验直接写 `config` JSONB 或 `value_json`
+- [ ] **禁止**对 `value_json` 无脑建全列 GIN 索引；索引按 `config.indexKeys` 建表达式索引并带 `field_id` 限定
+- [ ] **禁止** `CASCADE` 删除用户关联数据
+- [ ] **禁止** Redis 存业务数据或恢复日志
+- [ ] **禁止**有状态 session
+- [ ] **禁止** JWT 出现在响应体或 `localStorage`
+- [ ] **禁止** MongoDB 暴露到 `proxy` 网络或宿主机
+
+## 交付前验证清单
+
+### 数据库与自定义字段
+- [ ] 3 种以上 `data_type` 字段写入读回成功（含 `json` 类型）
+- [ ] `reference` 字段 `relation_index` 正确记录
+- [ ] `on_delete = restrict` 阻断
+- [ ] 查询实体全部字段无 N+1
+- [ ] `json` 类型字段写入任意嵌套对象成功，`value_json` 内容正确
+- [ ] `field_values` 行只有一个值列非空（按 `data_type` 对应）
+
+### 恢复日志
+- [ ] 模拟唯一约束冲突：`failed`，`payload` 与用户输入一致
+- [ ] 修复后重放：`recovered`
+- [ ] 重复 `idempotency_key` 不产生重复数据
+- [ ] kill 进程后超时 `pending` 转 `failed`
+- [ ] `payload` 仅原始输入
+- [ ] 扫描走 `idx_recovery_status_retry`（EXPLAIN）
+
+### 用户系统与认证
+- [ ] 未登录 401，`viewer` 403
+- [ ] Cookie 名 `auth_token`，属性完整
+- [ ] 响应体与 `localStorage` 无 JWT
+- [ ] 无 `sessions` 表 / Redis session / `express-session`
+- [ ] `created_by`/`updated_by` 正确
+- [ ] 删用户数据保留，`created_by` null
+- [ ] 改角色 JWT TTL 内失效
+- [ ] 登录失败不区分原因
+- [ ] 重放归属继承原 `user_id`
+- [ ] 五个安全响应头已配
+
+### MongoDB 对话记录
+- [ ] MongoDB 容器 healthy，无端口发布
+- [ ] 副本集已初始化（`rs.status()` 返回 PRIMARY）
+- [ ] `/api/health` 含 `mongo: connected`
+- [ ] 写入一条消息，`messages` 集合有记录，`content` 任意结构保存成功
+- [ ] 对话文档 `entity_id` 引用可回查 PostgreSQL
+- [ ] 停止 MongoDB 后非对话功能正常，对话接口降级不返回 500
+- [ ] `messages` 索引 `{ conversation_id: 1, timestamp: -1 }` 已建（EXPLAIN 验证）
+
+### 文档体系
+- [ ] `docs/` 全部文件已创建且非空（含 `CONVERSATION.md`）
+- [ ] `READING_STATE.md` 本会话已更新
+- [ ] `TASKS.md` 与 `PROGRESS.md` 同步
+
+### 基础设施
+- [ ] 四容器（Postgres/Redis/MongoDB/Next.js）+ NPM 均 healthy
+- [ ] `/api/health` 含 postgres/redis/mongo 状态
+- [ ] HTTPS + Force SSL 生效
+- [ ] Redis 停机降级
+- [ ] 仅 NPM 发布端口
+- [ ] 容器内环境变量指向正确（`DATABASE_URL`→`postgres:5432`，`REDIS_URL`→`redis:6379`，`MONGODB_URI`→`mongo:27017`）
+- [ ] NPM / PostgreSQL / MongoDB 卷持久化
+- [ ] `prisma migrate deploy` 成功

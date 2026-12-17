@@ -69,6 +69,15 @@ async function main(): Promise<void> {
   const referralField = await prisma.fieldDefinition.create({
     data: { entityTypeId: customer.id, name: 'referral', slug: 'referral', dataType: 'reference', sortOrder: 5, createdBy: user.id },
   });
+  const profileField = await prisma.fieldDefinition.create({
+    data: {
+      entityTypeId: customer.id, name: 'profile', slug: 'profile', dataType: 'json', sortOrder: 6, createdBy: user.id,
+      config: {
+        schema: { type: 'object', properties: { bio: { type: 'string' }, age: { type: 'integer' } }, required: ['bio'] },
+        indexKeys: ['meta.source'],
+      },
+    },
+  });
   await prisma.fieldRelation.create({
     data: { sourceFieldId: referralField.id, targetEntityTypeId: customer.id, relationType: 'one_to_one', onDelete: 'restrict', createdBy: user.id },
   });
@@ -263,6 +272,22 @@ async function main(): Promise<void> {
   check('T11 DELETE reference 值成功且 relation_index 同步清除', r11.ok && riAfter === null);
 
   // ─── T12 EXPLAIN：恢復任務掃描走 idx_recovery_status_retry ─────
+  // 小表時 planner 偏好 seq scan + sort；灌入具選擇性的資料（多數 succeeded 不進 partial index）再驗證
+  const dummyBase = Date.now();
+  const dummyRows = Array.from({ length: 2000 }, (_, i) => ({
+    idempotencyKey: randomUUID(),
+    tableName: TABLE_FIELD_VALUES,
+    action: 'INSERT' as const,
+    status: (i < 100 ? 'failed' : 'succeeded') as 'failed' | 'succeeded',
+    retryCount: i < 100 ? i % 2 : 0,
+    payload: asJson({ value: 'dummy' }),
+    userId: user.id,
+    actorType: 'user' as const,
+    createdAt: new Date(dummyBase - i * 1000),
+    completedAt: i < 100 ? null : new Date(dummyBase - i * 1000),
+  }));
+  await prisma.writeRecoveryLog.createMany({ data: dummyRows });
+  await prisma.$executeRaw`ANALYZE "write_recovery_logs"`;
   const explainRows = await prisma.$queryRaw<Array<{ 'QUERY PLAN': string }>>`
     EXPLAIN (FORMAT JSON)
     SELECT "id" FROM "write_recovery_logs"
@@ -270,6 +295,8 @@ async function main(): Promise<void> {
     ORDER BY "created_at" ASC`;
   const planText = JSON.stringify(explainRows);
   check('T12 恢復任務掃描走 idx_recovery_status_retry', planText.includes('idx_recovery_status_retry'), planText.slice(0, 140));
+  // 清掉測試灌入的資料
+  await prisma.writeRecoveryLog.deleteMany({ where: { payload: { equals: asJson({ value: 'dummy' }) } } });
 
   // ─── T13 單元級：config / 值校驗邊界 ───────────────────────────
   const t13a = (() => { try { validateConfig('select', { options: [] }); return false; } catch (e) { return isValidationError(e, 'INVALID_CONFIG'); } })();
@@ -277,6 +304,54 @@ async function main(): Promise<void> {
   const t13c = (() => { try { validateValue('date', null, '2024-13-01'); return false; } catch (e) { return isValidationError(e, 'INVALID_VALUE'); } })();
   const t13d = (() => { try { validateValue('reference', null, 'not-a-uuid'); return false; } catch (e) { return isValidationError(e, 'INVALID_VALUE'); } })();
   check('T13 config/值校驗邊界（select 空選項、min>max、非法日期、非法 uuid）', t13a && t13b && t13c && t13d);
+
+  // ─── T14 json 型別：任意嵌套物件、config.schema 校驗、單值列規則 ──
+  const t14a = await writeWithRecovery({
+    tableName: TABLE_FIELD_VALUES, action: 'INSERT', entityId: entityA, ctx,
+    payload: payloadFor(entityA, profileField.id, {
+      bio: 'hello world',
+      meta: { source: 'whatsapp', seq: 7 },
+      tags: ['a', 'b'],
+      nested: { deep: { deeper: true } },
+    }),
+    execute: fvInsert,
+  });
+  const row14a = await prisma.fieldValue.findUnique({ where: { entityId_fieldId: { entityId: entityA, fieldId: profileField.id } } });
+  check('T14 json 任意嵌套物件寫入成功', t14a.ok, t14a.errorCode);
+  check(
+    'T14 value_json 內容讀回正確',
+    isDeepStrictEqual(row14a?.valueJson, { bio: 'hello world', meta: { source: 'whatsapp', seq: 7 }, tags: ['a', 'b'], nested: { deep: { deeper: true } } }),
+    JSON.stringify(row14a?.valueJson),
+  );
+  check(
+    'T14 單值列規則：json 行只有 value_json 非空',
+    row14a?.valueJson !== null && row14a?.valueText === null && row14a?.valueNumber === null && row14a?.valueBoolean === null && row14a?.valueReferenceId === null,
+  );
+
+  const t14b = await writeWithRecovery({
+    tableName: TABLE_FIELD_VALUES, action: 'INSERT', entityId: entityB, ctx,
+    payload: payloadFor(entityB, profileField.id, { age: 42 }), // 缺 required 的 bio
+    execute: fvInsert,
+  });
+  check('T14 違反 config.schema（缺 required 鍵）→ failed + INVALID_VALUE', !t14b.ok && t14b.errorCode === 'INVALID_VALUE', t14b.errorCode);
+
+  const t14c = (() => {
+    try {
+      validateConfig('json', { schema: { type: 'object', properties: { x: { type: 'unknown-type' } } } });
+      return false;
+    } catch (e) {
+      return isValidationError(e, 'INVALID_CONFIG');
+    }
+  })();
+  const t14d = (() => {
+    try {
+      validateValue('json', null, [1, 2, 3]);
+      return false;
+    } catch (e) {
+      return isValidationError(e, 'INVALID_VALUE');
+    }
+  })();
+  check('T14 config.schema 非法屬性型別 / 陣列值均被拒絕', t14c && t14d);
 
   // ─── 彙總 ───────────────────────────────────────────────────────
   const failed = checks.filter((c) => !c.pass);
