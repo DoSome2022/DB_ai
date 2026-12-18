@@ -30,6 +30,7 @@
     "src/**/*.ts",
     "scripts/**/*.ts",
     "prisma.config.ts",
+    "prisma/seed.ts",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [

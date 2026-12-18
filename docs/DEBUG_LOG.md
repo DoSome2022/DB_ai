@@ -42,3 +42,15 @@
 - **现象**：NPM 綁 80 失敗（docker 其他容器已佔用 80）
 - **解决**：開發機暫用 8081:80 / 8444:443 對映，compose 註明正式部署改回 80/443（HTTP-01 驗證需 80）
 - **教训**：共享開發機上多專案端口需錯開；正式拓撲仍以 harness 的 80/443 為準
+
+## 2026-12-18 — Auth.js v5 + 無 sessions 表的型別摩擦
+- **现象**：`PrismaAdapter(prisma)` 型別錯誤——Prisma 7 `prisma-client` generator 的 PrismaClient 型別與 adapter 預期的 TypeMap 不符；且本專案已依無狀態硬約束移除 sessions 表（adapter 型別仍含 Session 模型）
+- **排查**：JWT 策略下 adapter 的 session 方法（createSession/updateSession/deleteSession）永不會被呼叫，摩擦純在型別層
+- **解决**：`PrismaAdapter(prisma as unknown as Parameters<typeof PrismaAdapter>[0]) as Adapter` 型別層橋接，**不回頭建 sessions 表**（T-004 已移除）
+- **教训**：硬約束優先；工具鏈型別摩擦在型別層解決並註明理由
+
+## 2026-12-18 — Auth.js v5 的 TTL 以 Expires 而非 Max-Age 輸出
+- **现象**：登入 Set-Cookie 為 `auth_token=...; Path=/; Expires=<now+15m>; HttpOnly; Secure; SameSite=Lax`，無 Max-Age；驗證測試原斷言 Max-Age=900 失敗
+- **根因**：Auth.js v5 序列化 session cookie 用 Expires（值 = now + session.maxAge）
+- **解决**：測試改為解析 Expires 並斷言 TTL ≈ 900s（±10s）
+- **教训**：框架 cookie 序列化細節以實測為準；TTL 語意（15 分鐘失效）不變

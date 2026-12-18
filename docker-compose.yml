@@ -62,6 +62,9 @@ services:
     image: db-nextjs
     container_name: db-nextjs
     restart: unless-stopped
+    ports:
+      # 僅開發：宿主跑 HTTP 冒煙測試（scripts/verify-auth.ts）用，綁 127.0.0.1
+      - "127.0.0.1:3000:3000"
     environment:
       NODE_ENV: production
       # 容器內連接串：postgres / redis 為服務名（hostname）
