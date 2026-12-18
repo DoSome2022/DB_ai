@@ -54,3 +54,10 @@
 - **根因**：Auth.js v5 序列化 session cookie 用 Expires（值 = now + session.maxAge）
 - **解决**：測試改為解析 Expires 並斷言 TTL ≈ 900s（±10s）
 - **教训**：框架 cookie 序列化細節以實測為準；TTL 語意（15 分鐘失效）不變
+
+## 2026-12-18 — NPM v2.14 初次設定：setup API 404，正解是環境變數 bootstrap
+- **现象**：NPM 全新資料卷（user 表空、setup:false），`/api/setup` POST 404；前端安裝精靈只能手動走 UI
+- **排查**：讀容器內 `/app/setup.js` 原始碼——v2.14 保留 legacy 自動化行為：容器啟動時若**無任何用戶**且設了 `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD`，自動建立 admin（roles: ["admin"]）
+- **解决**：.env.local 寫入 INITIAL_ADMIN_*（隨機強密碼），compose npm 服務 env_file 注入後重啟；再以 /api/tokens 登入取 token、POST /api/nginx/proxy-hosts 建 db.local → nextjs:3000（Websockets 開、block_exploits 開）
+- **验证**：curl -H 'Host: db.local' 經 8081 → /api/health、首頁、登入（auth_token）、安全響應頭全部通過
+- **教训**：NPM 自動化部署走環境變數 bootstrap，不要繞過其自身 API 直寫 sqlite；注意該 legacy 程式會把初始密碼打進啟動日誌

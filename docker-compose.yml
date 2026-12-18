@@ -94,6 +94,9 @@ services:
     image: jc21/nginx-proxy-manager:latest
     container_name: db-npm
     restart: unless-stopped
+    env_file:
+      # INITIAL_ADMIN_EMAIL / INITIAL_ADMIN_PASSWORD：僅無任何用戶時於首啟建立管理員（NPM legacy 自動化行為）
+      - .env.local
     ports:
       # 開發機 80 已被其他專案容器佔用 → 暫時對映 8081/8444；
       # 正式部署（獨立主機）改回 80:80 / 443:443（HTTP-01 驗證需 80）

@@ -11,7 +11,7 @@
 | 用户系统 | ✅ 已完成 | 2026-12-18 | 2026-12-18 | Auth.js v5 JWT（auth_token、TTL 15 分鐘）、守衛、寫入 API、seed；HTTP 測試 12/12 |
 | 恢复日志 | ✅ 已完成 | 2026-12-17 | 2026-12-17 | withRecovery + 重放 + 冪等，冒煙測試 35/35 |
 | MongoDB 对话记录 | ⏸ 已延後 | | | 等 WhatsApp 對話功能開發時啟動（見 TASKS.md T-006） |
-| Docker/NPM | ✅ 已完成主體 | 2026-12-17 | 2026-12-17 | 四容器 healthy；NPM Proxy Host/SSL 手動設定待收尾 |
+| Docker/NPM | ✅ 已完成 | 2026-12-17 | 2026-12-18 | 四容器 healthy；NPM Proxy Host（db.local→nextjs:3000）已設並全鏈路驗證；SSL 待正式域名 |
 
 ## 最近更新
 - 2026-12-18：T-005 用户系统完成——Auth.js v5（JWT 策略、Cookie auth_token、TTL 15 分鐘、登入失敗不區分原因）、requireRole 守衛、POST /api/field-values（未登入 401/viewer 403/admin+editor 200）、/login 頁、seed 首個 admin；HTTP 冒煙測試 12/12

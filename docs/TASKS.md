@@ -6,7 +6,7 @@
 
 ## 待办
 - [ ] T-006 MongoDB 对话记录：**已延後（2026-12-17 決定）**——等 WhatsApp 對話功能開發時再啟動。啟動前必讀 `docs/CONVERSATION.md`、`docs/ARCHITECTURE.md` MongoDB 段、`docs/INFRA.md` MongoDB 段、harness MongoDB 條目（容器 + 副本集 rs0、messages/conversations 集合、对话写入不走 write_recovery_logs、禁止跨库事务）
-- [ ] T-007 收尾：NPM 管理面板（127.0.0.1:81）手動設定 Proxy Host（nextjs:3000、Websockets 開啟）與 SSL 憑證（見 INFRA.md NPM 配置）；正式部署時埠改回 80/443
+- [ ] T-007 後續（條件性）：正式域名就緒後——NPM UI 加 SSL 憑證（Let's Encrypt、Force SSL + HTTP/2）、compose 埠改回 80/443（HTTP-01 需 80）、管理員密碼在 UI 改掉初始值
 
 ## 已完成
 - [x] T-001 环境初始化：Node 22 / Postgres 容器 / Prisma 7.10.1 / .env.local
