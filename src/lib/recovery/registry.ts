@@ -1,6 +1,8 @@
-import { TABLE_FIELD_VALUES } from '../constants';
+import { TABLE_ENTITY, TABLE_FIELD_VALUES } from '../constants';
 import type { WriteAction } from '../constants';
 import { executeFieldValuesWrite } from '../field-values/write';
+import { executeEntityDelete } from '../entities/delete';
+import { executeSchemaWrite } from '../schema/write';
 import type { WriteExecutor } from './types';
 
 /**
@@ -24,4 +26,14 @@ for (const action of ['INSERT', 'UPDATE', 'DELETE'] as const) {
   registerExecutor(TABLE_FIELD_VALUES, action, (tx, payload, ctx) =>
     executeFieldValuesWrite(tx, payload, ctx, action),
   );
+}
+
+// 實體刪除（on_delete 應用層執行）
+registerExecutor(TABLE_ENTITY, 'DELETE', executeEntityDelete);
+
+// Schema 管理（entity_types / field_definitions / field_relations）
+for (const table of ['entity_types', 'field_definitions', 'field_relations'] as const) {
+  for (const action of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+    registerExecutor(table, action, (tx, payload, ctx) => executeSchemaWrite(tx, payload, ctx, table, action));
+  }
 }

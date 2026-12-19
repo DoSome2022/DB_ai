@@ -11,6 +11,7 @@ COPY scripts/fix-prisma-imports.mjs ./scripts/fix-prisma-imports.mjs
 RUN npm ci
 
 COPY tsconfig.json next-env.d.ts next.config.js ./
+COPY cache-handler.mjs ./cache-handler.mjs
 COPY src ./src
 COPY public ./public
 
@@ -32,6 +33,8 @@ RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# cacheHandler 由 config 以相對路徑引用，standalone 追蹤不到 → 手動複製
+COPY --from=builder --chown=nextjs:nodejs /app/cache-handler.mjs ./cache-handler.mjs
 
 USER nextjs
 EXPOSE 3000

@@ -31,3 +31,7 @@ export const PENDING_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** 已接入寫入恢復的表名（恢復日誌 table_name） */
 export const TABLE_FIELD_VALUES = 'field_values';
+export const TABLE_ENTITY = 'entity';
+export const TABLE_ENTITY_TYPES = 'entity_types';
+export const TABLE_FIELD_DEFINITIONS = 'field_definitions';
+export const TABLE_FIELD_RELATIONS = 'field_relations';

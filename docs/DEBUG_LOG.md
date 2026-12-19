@@ -61,3 +61,17 @@
 - **解决**：.env.local 寫入 INITIAL_ADMIN_*（隨機強密碼），compose npm 服務 env_file 注入後重啟；再以 /api/tokens 登入取 token、POST /api/nginx/proxy-hosts 建 db.local → nextjs:3000（Websockets 開、block_exploits 開）
 - **验证**：curl -H 'Host: db.local' 經 8081 → /api/health、首頁、登入（auth_token）、安全響應頭全部通過
 - **教训**：NPM 自動化部署走環境變數 bootstrap，不要繞過其自身 API 直寫 sqlite；注意該 legacy 程式會把初始密碼打進啟動日誌
+
+## 2026-12-19 — 讀取/管理面開發的七個坑（T-008）
+- **Prisma 7 無 `$on('query')` 事件**：N+1 驗證改 patch `pg.Client.prototype.query` 計數（pool.query 亦經此路徑）；db.ts 自建 pg.Pool 傳給 PrismaPg
+- **Prisma 7 include 拆成兩條固定查詢**（主表 + 關聯表，JS 合併）——常數 2、非 N+1；N+1 斷言以「不隨欄位數成長」為準
+- **跨型別 OR 篩選**（value_text/value_number/value_boolean 同查）會把字串塞進 Decimal 比較 → 依欄位 dataType 只查對應值列並做型別轉換
+- **predicate 雙層嵌套**（`{ valueText: { valueText: { equals } } }`）→ buildValuePredicate 只回內層
+- **Next 16 動態路徑 slug 名必須一致**：`[slug]` 與 `[id]` 同一層級會 crash（"different slug names for the same dynamic path"）→ API 統一 `[id]`
+- **client component 不能 import auth.ts**：會把 Prisma/pg 鏈拉進瀏覽器 bundle → 登出改獨立 `'use server'` action 檔
+- **cacheHandler build 期也載入**：builder 階段就要 COPY 該檔；ioredis lazyConnect 需先 `connect()`（與 health check 同坑）；`withTimeout` 的 timer 要 clearTimeout 否則累積在事件迴圈
+
+## 2026-12-19 — pg 無 query 事件、Next build 型別檢查擋映像
+- **现象**：pg Pool 只有 lifecycle 事件（connect/acquire/error/release/remove），沒有 query 事件；且 Next build 的型別檢查會因 TS 錯誤擋下整個映像（容器停在舊版，路由 404）
+- **解决**：patch `Client.prototype.query`；每個 docker build 前先過 `tsc --noEmit`
+- **教训**：映像建置失敗時容器會繼續跑舊映像——以 404 症狀呈現，先看 `docker compose logs`

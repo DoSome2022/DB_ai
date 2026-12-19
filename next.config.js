@@ -13,6 +13,9 @@ export default {
   output: "standalone",
   // ioredis 含動態 require，Turbopack 打包會破壞其執行期解析 → 保持外部
   serverExternalPackages: ["ioredis"],
+  // Redis 共享快取處理器（多實例自託管）；0 = 所有快取都走 handler，不落本機記憶體
+  cacheHandler: "./cache-handler.mjs",
+  cacheMaxMemorySize: 0,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }]
   },

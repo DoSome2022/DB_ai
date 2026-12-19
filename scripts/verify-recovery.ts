@@ -245,6 +245,15 @@ async function main(): Promise<void> {
       payload: asJson(payloadFor(entityD, nameField.id, 'Dana')), userId: user.id, actorType: 'user',
     },
   });
+  // 未註冊執行器的表：重放掃描跳過（NO_EXECUTOR）
+  const noExecutorLog = await prisma.writeRecoveryLog.create({
+    data: {
+      idempotencyKey: randomUUID(), tableName: 'no_such_table', action: 'INSERT',
+      status: 'failed', errorCode: 'SIMULATED', errorMessage: 'simulated failure',
+      payload: asJson({ anything: 'goes' }), userId: user.id, actorType: 'user',
+    },
+  });
+
   const results10 = await sweepReplay();
   const rowD = await prisma.fieldValue.findUnique({ where: { entityId_fieldId: { entityId: entityD, fieldId: nameField.id } } });
   const rowE = await prisma.fieldValue.findUnique({ where: { entityId_fieldId: { entityId: entityE, fieldId: nameField.id } } });
@@ -256,7 +265,9 @@ async function main(): Promise<void> {
   check('T10 重放後業務資料僅一筆（不重複）', (await prisma.fieldValue.count({ where: { entityId: entityD, fieldId: nameField.id } })) === 1);
   check('T10 pending 超時轉 failed 的日誌也一併重放成功', rowE?.valueText === 'Eve');
   check('T10 校驗失敗日誌重放仍失敗 → retry_count 遞增', log3After?.retryCount === 1, `retry=${log3After?.retryCount}`);
-  check('T10 未註冊執行器的表 → NO_EXECUTOR 跳過', log4After?.status === 'failed' && results10.some((r) => r.logId === r4.logId && r.reason === 'NO_EXECUTOR'));
+  // schema 表已註冊執行器：entity_types 的失敗日誌會被真正重放（slug 重複 → P2002 再失敗，retry++）
+  check('T10 schema 表日誌重放嘗試並失敗（P2002、retry++）', log4After?.retryCount === 1 && log4After?.status === 'failed', `retry=${log4After?.retryCount} error=${log4After?.errorCode}`);
+  check('T10 未註冊執行器的表 → NO_EXECUTOR 跳過', results10.some((r) => r.logId === noExecutorLog.id && r.reason === 'NO_EXECUTOR'));
   check('T10 超過重放上限的日誌不被拾取（轉人工）', maxedAfter?.retryCount === MAX_REPLAY_RETRY && maxedAfter?.status === 'failed');
 
   // ─── T11 relation_index 反向查找 + DELETE 清理 ─────────────────

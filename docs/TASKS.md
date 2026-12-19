@@ -15,3 +15,4 @@
 - [x] T-004 Schema 對齊新文檔：`json` data_type + `value_json`、移除 sessions 表、`user_id` FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
 - [x] T-007 Docker/NPM 主體：四容器 compose（proxy/internal 雙網路）、standalone Dockerfile（node:22-alpine 非 root + migrate 一次性服務）、安全響應頭、/api/health（Postgres/Redis 即時狀態，Redis 停機降級 200、Postgres 停機 503）、NPM 卷持久化；開發機埠 8081/8444（80 被他專案佔用）
 - [x] T-005 用户系统：Auth.js v5（JWT、Cookie `auth_token`、TTL 15 分鐘、登入失敗不區分原因）、bcryptjs 哈希、requireRole 守衛、POST /api/field-values（401/403/200 全鏈路）、/login 頁、seed 首個 admin（環境變數）；HTTP 冒煙測試 12/12
+- [x] T-008 讀取與管理面：讀取 API（實體欄位值無 N+1 / 列表 / 依值篩選 / 反向查找）、實體刪除（on_delete restrict/set_null/cascade 應用層執行 + 可重放）、Schema 管理 API（admin、全走寫入恢復）、恢復日誌管理 API（查看 + 觸發重放）、基本 UI（/、/types/[slug]、/entities/[id]、/admin）、Redis cacheHandler（共享快取、降級不拋錯）；冒煙測試 20/20
