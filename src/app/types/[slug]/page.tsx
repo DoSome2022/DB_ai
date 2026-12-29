@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { auth } from '../../../auth';
 import { NewEntityForm } from '../../components/new-entity-form';
+import { SiteHeader } from '../../components/site-header';
 import { prisma } from '../../../lib/db';
 import { getEntityValues, listEntitiesByType } from '../../../lib/field-values/read';
 
@@ -34,23 +35,35 @@ export default async function EntityTypePage({ params }: { params: Promise<{ slu
   }
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem' }}>
-      <p>
-        <Link href="/">← 回列表</Link>
-      </p>
-      <h1>
-        {entityType.name} <small>({entityType.slug})</small>
-      </h1>
-      <h2>實體（{page.total}）</h2>
-      <ul>
-        {page.entityIds.map((id) => (
-          <li key={id}>
-            <Link href={`/entities/${id}`}>{previews.get(id) ?? id}</Link>
-          </li>
-        ))}
-      </ul>
-      {page.entityIds.length === 0 ? <p>尚無實體。</p> : null}
-      <NewEntityForm entityTypeId={entityType.id} fields={fields} />
-    </main>
+    <>
+      <SiteHeader user={session.user} />
+      <main className="page-shell">
+        <p className="crumb">
+          <Link href="/">← 回列表</Link>
+        </p>
+        <header className="page-head">
+          <h1 className="page-title glow-text">
+            {entityType.name} <small className="title-tag">({entityType.slug})</small>
+          </h1>
+        </header>
+        <section className="section">
+          <h2 className="section-label">實體（{page.total}）</h2>
+          <ul className="panel entity-list">
+            {page.entityIds.map((id) => (
+              <li key={id} className="entity-row">
+                <Link href={`/entities/${id}`} className="entity-link">
+                  <span className="entity-link__name">{previews.get(id) ?? id}</span>
+                  <span className="entity-link__chevron" aria-hidden="true">→</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {page.entityIds.length === 0 ? <p className="empty-state">尚無實體。</p> : null}
+        </section>
+        <section className="section">
+          <NewEntityForm entityTypeId={entityType.id} fields={fields} />
+        </section>
+      </main>
+    </>
   );
 }

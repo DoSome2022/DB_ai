@@ -26,11 +26,11 @@ export function CreateEntityTypeForm() {
   }
 
   return (
-    <form action={submit} style={{ display: 'flex', gap: '0.5rem' }}>
-      <input name="name" placeholder="名稱（如 客戶）" required />
-      <input name="slug" placeholder="slug（如 customer）" required />
-      <button type="submit">建立實體類型</button>
-      {error ? <span style={{ color: 'red' }}>{error}</span> : null}
+    <form action={submit} className="panel panel--tight form-row">
+      <input name="name" placeholder="名稱（如 客戶）" required className="input" />
+      <input name="slug" placeholder="slug（如 customer）" required className="input" />
+      <button type="submit" className="btn btn--primary">建立實體類型</button>
+      {error ? <span className="form-error" role="alert">{error}</span> : null}
     </form>
   );
 }
@@ -48,11 +48,11 @@ export function EntityTypeActions({ id }: { id: string }) {
   }
 
   return (
-    <span>
-      <button type="button" onClick={remove} style={{ color: 'red' }}>
+    <span className="inline-actions">
+      <button type="button" onClick={remove} className="btn btn--danger btn--sm">
         刪除
       </button>
-      {error ? <span style={{ color: 'red' }}> {error}</span> : null}
+      {error ? <span className="form-error"> {error}</span> : null}
     </span>
   );
 }
@@ -89,11 +89,11 @@ export function CreateFieldForm({ entityTypeId }: { entityTypeId: string }) {
   }
 
   return (
-    <form action={submit} style={{ display: 'grid', gap: '0.3rem', maxWidth: '30rem' }}>
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <input name="name" placeholder="欄位名" required />
-        <input name="slug" placeholder="slug" required />
-        <select name="dataType" defaultValue="text">
+    <form action={submit} className="panel panel--inset form-stack field-form">
+      <div className="form-row">
+        <input name="name" placeholder="欄位名" required className="input" />
+        <input name="slug" placeholder="slug" required className="input" />
+        <select name="dataType" defaultValue="text" className="select">
           <option value="text">text</option>
           <option value="number">number</option>
           <option value="boolean">boolean</option>
@@ -102,15 +102,15 @@ export function CreateFieldForm({ entityTypeId }: { entityTypeId: string }) {
           <option value="reference">reference</option>
           <option value="json">json</option>
         </select>
-        <input name="sortOrder" type="number" placeholder="排序" defaultValue={0} style={{ width: '4rem' }} />
-        <label>
-          <input name="isRequired" type="checkbox" /> 必填
+        <input name="sortOrder" type="number" placeholder="排序" defaultValue={0} className="input input--num" />
+        <label className="checkbox-field">
+          <input name="isRequired" type="checkbox" className="checkbox" /> 必填
         </label>
       </div>
-      <textarea name="config" placeholder='config JSON（如 {"options":["a","b"]}）' rows={2} />
-      <div>
-        <button type="submit">掛載欄位</button>
-        {error ? <span style={{ color: 'red' }}> {error}</span> : null}
+      <textarea name="config" placeholder='config JSON（如 {"options":["a","b"]}）' rows={2} className="textarea" />
+      <div className="form-actions">
+        <button type="submit" className="btn btn--primary btn--sm">掛載欄位</button>
+        {error ? <span className="form-error"> {error}</span> : null}
       </div>
     </form>
   );
@@ -129,11 +129,11 @@ export function FieldActions({ id }: { id: string }) {
   }
 
   return (
-    <span>
-      <button type="button" onClick={remove} style={{ color: 'red' }}>
+    <span className="inline-actions">
+      <button type="button" onClick={remove} className="btn btn--danger btn--sm">
         刪除
       </button>
-      {error ? <span style={{ color: 'red' }}> {error}</span> : null}
+      {error ? <span className="form-error"> {error}</span> : null}
     </span>
   );
 }
@@ -163,26 +163,26 @@ export function CreateRelationForm({
   }
 
   return (
-    <form action={submit} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-      <select name="targetEntityTypeId" required>
+    <form action={submit} className="form-row relation-form">
+      <select name="targetEntityTypeId" required className="select">
         {entityTypes.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
           </option>
         ))}
       </select>
-      <select name="relationType" defaultValue="one_to_one">
+      <select name="relationType" defaultValue="one_to_one" className="select">
         <option value="one_to_one">one_to_one</option>
         <option value="one_to_many">one_to_many</option>
         <option value="many_to_many">many_to_many</option>
       </select>
-      <select name="onDelete" defaultValue="restrict">
+      <select name="onDelete" defaultValue="restrict" className="select">
         <option value="restrict">restrict</option>
         <option value="set_null">set_null</option>
         <option value="cascade">cascade</option>
       </select>
-      <button type="submit">建立關聯</button>
-      {error ? <span style={{ color: 'red' }}> {error}</span> : null}
+      <button type="submit" className="btn btn--ghost btn--sm">建立關聯</button>
+      {error ? <span className="form-error"> {error}</span> : null}
     </form>
   );
 }
@@ -200,11 +200,11 @@ export function RelationActions({ id }: { id: string }) {
   }
 
   return (
-    <span>
-      <button type="button" onClick={remove} style={{ color: 'red' }}>
+    <span className="inline-actions">
+      <button type="button" onClick={remove} className="btn btn--danger btn--sm">
         刪除
       </button>
-      {error ? <span style={{ color: 'red' }}> {error}</span> : null}
+      {error ? <span className="form-error"> {error}</span> : null}
     </span>
   );
 }

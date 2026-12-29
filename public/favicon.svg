@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12294a"/>
+      <stop offset="1" stop-color="#050a14"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd88f"/>
+      <stop offset="1" stop-color="#d9a441"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,2 62,2 62,54 54,62 2,62 2,10" fill="url(#bg)" stroke="#3fb6ff" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M16 40 L32 20 L48 40 L41 40 L32 28 L23 40 Z" fill="url(#gold)"/>
+  <path d="M22 48 L32 35 L42 48 L37 48 L32 41.5 L27 48 Z" fill="#3fb6ff"/>
+</svg>

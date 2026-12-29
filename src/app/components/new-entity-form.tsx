@@ -45,20 +45,20 @@ export function NewEntityForm({ entityTypeId, fields }: { entityTypeId: string; 
   }
 
   if (required.length === 0) {
-    return <p>此類型沒有必填欄位，無法以表單新增實體（可先以 API 寫入第一筆欄位值）。</p>;
+    return <p className="empty-state">此類型沒有必填欄位，無法以表單新增實體（可先以 API 寫入第一筆欄位值）。</p>;
   }
 
   return (
-    <form action={submit} style={{ display: 'grid', gap: '0.5rem', maxWidth: '24rem', marginTop: '1rem' }}>
-      <h3>新增實體</h3>
+    <form action={submit} className="panel form-stack entity-form">
+      <h3 className="form-title">新增實體</h3>
       {required.map((f) => (
-        <label key={f.id}>
-          {f.name}
-          <input name={f.id} type={f.dataType === 'number' ? 'number' : 'text'} required style={{ display: 'block', width: '100%' }} />
+        <label key={f.id} className="field">
+          <span className="field__label">{f.name}</span>
+          <input name={f.id} type={f.dataType === 'number' ? 'number' : 'text'} required className="input" />
         </label>
       ))}
-      {error ? <p style={{ color: 'red' }}>{error}</p> : null}
-      <button type="submit" disabled={busy}>
+      {error ? <p className="alert" role="alert">{error}</p> : null}
+      <button type="submit" disabled={busy} className="btn btn--primary">
         {busy ? '寫入中…' : '建立'}
       </button>
     </form>

@@ -75,3 +75,10 @@
 - **现象**：pg Pool 只有 lifecycle 事件（connect/acquire/error/release/remove），沒有 query 事件；且 Next build 的型別檢查會因 TS 錯誤擋下整個映像（容器停在舊版，路由 404）
 - **解决**：patch `Client.prototype.query`；每個 docker build 前先過 `tsc --noEmit`
 - **教训**：映像建置失敗時容器會繼續跑舊映像——以 404 症狀呈現，先看 `docker compose logs`
+
+## 2026-12-28 — 登入頁永遠顯示「邮箱或密码错误」：signIn 成功 redirect 被 catch 吞掉
+- **现象**：新建立嘅 admin 帳號經 UI 登入必定跳到 /login?error=1；但直連 /api/auth/callback/credentials 同一組帳密 302 → / 並成功 set-cookie auth_token（帳號本身冇問題）
+- **排查**：dev server log 見到 POST /login 後緊接 POST /login?error=1；定位 login/page.tsx inline server action 用 catch-all 包住 signIn——Auth.js v5 server 端 signIn 成功時係靠拋 NEXT_REDIRECT 執行 redirectTo，被 catch 吞咗之後改為 redirect /login?error=1，成功同失敗都變成「錯密碼」。T-005 時期 HTTP 測試只走 API 層，所以一直冇被發現
+- **解决**：catch 內用 next-auth 導出嘅 AuthError 判斷——只有 AuthError（CredentialsSignin 等真實失敗）先 redirect ?error=1；其餘（NEXT_REDIRECT）rethrow 俾 Next 執行
+- **验证**：npm run typecheck 0 錯；UI 登入成功進入首頁
+- **教训**：Auth.js v5 server signIn 嘅 redirect 係控制流一部分，catch 必須 rethrow 非 AuthError（官方 pattern：`if (error instanceof AuthError) ... throw error`）；API 層測試通過不代表 UI server action 流程正常

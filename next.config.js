@@ -14,8 +14,10 @@ export default {
   // ioredis 含動態 require，Turbopack 打包會破壞其執行期解析 → 保持外部
   serverExternalPackages: ["ioredis"],
   // Redis 共享快取處理器（多實例自託管）；0 = 所有快取都走 handler，不落本機記憶體
-  cacheHandler: "./cache-handler.mjs",
-  cacheMaxMemorySize: 0,
+  // 只喺 production 生效：Next 16 dev 模式唔會將自訂 handler 複製入 .next/dev，會 500
+  ...(process.env.NODE_ENV === "production"
+    ? { cacheHandler: "./cache-handler.mjs", cacheMaxMemorySize: 0 }
+    : {}),
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }]
   },

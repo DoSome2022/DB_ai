@@ -49,26 +49,32 @@ export function EntityEdit({ entityId, entityTypeId, fields }: { entityId: strin
   }
 
   return (
-    <div>
-      {error ? <p style={{ color: 'red' }}>{error}</p> : null}
-      <table style={{ borderCollapse: 'collapse', marginTop: '1rem' }}>
-        <thead>
-          <tr>
-            <th style={{ border: '1px solid #ccc', padding: '0.4rem' }}>欄位</th>
-            <th style={{ border: '1px solid #ccc', padding: '0.4rem' }}>型別</th>
-            <th style={{ border: '1px solid #ccc', padding: '0.4rem' }}>值</th>
-            <th style={{ border: '1px solid #ccc', padding: '0.4rem' }}></th>
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((f) => (
-            <FieldRow key={f.fieldId} field={f} onSave={saveField} />
-          ))}
-        </tbody>
-      </table>
-      <button type="button" onClick={deleteEntity} style={{ marginTop: '1rem', color: 'red' }}>
-        刪除實體
-      </button>
+    <div className="entity-edit">
+      {error ? <p className="alert" role="alert">{error}</p> : null}
+      <div className="panel panel--table">
+        <div className="table-wrap">
+          <table className="data-table entity-table">
+            <thead>
+              <tr>
+                <th>欄位</th>
+                <th>型別</th>
+                <th>值</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {fields.map((f) => (
+                <FieldRow key={f.fieldId} field={f} onSave={saveField} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="entity-edit__danger">
+        <button type="button" onClick={deleteEntity} className="btn btn--danger">
+          刪除實體
+        </button>
+      </div>
     </div>
   );
 }
@@ -83,25 +89,26 @@ function FieldRow({ field, onSave }: { field: EditableField; onSave: (fieldId: s
 
   return (
     <tr>
-      <td style={{ border: '1px solid #ccc', padding: '0.4rem' }}>
-        {field.name} <small>({field.slug})</small>
+      <td>
+        <span className="field-name">{field.name}</span>{' '}
+        <span className="field-slug mono">({field.slug})</span>
       </td>
-      <td style={{ border: '1px solid #ccc', padding: '0.4rem' }}>{field.dataType}</td>
-      <td style={{ border: '1px solid #ccc', padding: '0.4rem' }}>
+      <td><span className="badge badge--blue">{field.dataType}</span></td>
+      <td>
         {field.dataType === 'reference' || field.dataType === 'json' ? (
-          <pre style={{ margin: 0 }}>{stringifyValue(field.value)}</pre>
+          <pre className="code-inline">{stringifyValue(field.value)}</pre>
         ) : (
           <input
             type={field.dataType === 'number' ? 'number' : field.dataType === 'boolean' ? 'checkbox' : 'text'}
             checked={field.dataType === 'boolean' ? draft === 'true' : undefined}
             value={field.dataType === 'boolean' ? undefined : draft}
             onChange={(e) => setDraft(field.dataType === 'boolean' ? String(e.target.checked) : e.target.value)}
-            style={{ width: '16rem' }}
+            className={field.dataType === 'boolean' ? 'checkbox' : 'input input--value'}
           />
         )}
       </td>
-      <td style={{ border: '1px solid #ccc', padding: '0.4rem' }}>
-        <button type="button" onClick={submit} disabled={!dirty}>
+      <td className="cell-actions">
+        <button type="button" onClick={submit} disabled={!dirty} className="btn btn--primary btn--sm">
           儲存
         </button>
       </td>
