@@ -13,8 +13,17 @@
 | MongoDB 对话记录 | ⏸ 已延後 | | | 等 WhatsApp 對話功能開發時啟動（見 TASKS.md T-006） |
 | Docker/NPM | ✅ 已完成 | 2026-12-17 | 2026-12-18 | 四容器 healthy；NPM Proxy Host（db.local→nextjs:3000）已設並全鏈路驗證；SSL 待正式域名 |
 | 讀取與管理面 | ✅ 已完成 | 2026-12-19 | 2026-12-19 | 讀取/刪除/Schema 管理/恢復日誌 API + 基本 UI + Redis cacheHandler |
+| 全站 UI 換裝 | ✅ 已完成 | 2026-12-28 | 2026-12-28 | 星海 1 Protoss 藍金主題：globals.css 設計系統 + 12 UI 檔 + 字體 + favicon（T-009） |
 
 ## 最近更新
+- 2026-12-29：T-016 完成——AI UI 接線：首頁「AI 助手」對話面板（conversational 管線，對話歷史只存 session state 符合無狀態硬約束）、admin「AI 維護建議」面板（maintainer 管線，建議只讀）；兩塊都係 client component + 星海風格（ai-chat/ai-suggestions class）
+- 2026-12-29：T-015 完成——AI 隊列閉環：ai_jobs 表（冪等鍵唯一 + 狀態機 + partial index 掃描路徑）、submitAiJob（sha256 輸入指紋、Redis 快取命中直返、P2002 競態兜底）、processPendingJobs（raw SQL FOR UPDATE SKIP LOCKED 搶 pending/failed、retry<3、成功結果寫回 Redis best-effort）、三條 API（提交/狀態輪詢本人或 admin/worker 消費 admin）、worker.ts 統一派發 4 條 role 完整管線；實測：提交→重複提交同 job→消費 succeeded→第三次快取命中→ai_jobs 只有 1 行（冪等生效）。**AI 線 T-010~T-015 全部完成**
+- 2026-12-29：T-014 完成——maintainer 批次建議：全庫統計摘要（實體/欄位值/疑似重複 name/必填欄位缺值/空文字值/failed 恢復日誌，固定查詢批次處理）→ 本地 AI 產出管理建議；/api/ai/maintain admin only；只讀唔寫入（執行由人工確認後經既有 admin 路徑）；本機 Ollama 實測：捉到字段命名模糊 + 5 筆 failed 日誌告警
+- 2026-12-29：T-013 完成——conversational 對話管線：後台讀取 + assemble.ts 唯一入口組裝（entityIds 上限 10、空值格式化）→ AI 只接收組裝結果組話（冇 DB/寫入/檢索）；收費雲掛回「系統忙碌」；本機 Ollama 實測：問有嘅資料答啱、問冇嘅資料明言「後台資料無提供」（防幻覺硬約束達標）
+- 2026-12-29：T-012 完成——retriever 檢索管線：全域關鍵字候選（value_text 不分大小寫 + value_json string_contains、每實體去重、name 欄位優先做標籤、固定兩查無 N+1）→ AI 喺候選內挑選 entity_id（候選外 id 強制過濾，防幻覺）；/api/ai/retrieve 只讀入口；無候選時唔 call AI 直接空結果；本機 Ollama 實測揀啱實體
+- 2026-12-29：T-011 完成——extractor 寫入管線：schemaContext（實體類型+欄位 slug）送入 prompt、意圖經 DB schema 驗證（slug 歸屬 + validateValue 依 dataType 校驗，失敗欄位記 skipped 唔丟失）、每欄位 writeWithRecovery INSERT（actor_type=ai、userId 繼承觸發用戶）、/api/ai/extract 入口（admin/editor，AI 掛回 503）；本機 Ollama 實測：建客戶實體（name/score 寫啱型別列）、select 非法選項被攔截
+- 2026-12-29：T-010 完成——AI provider 抽象（docs/AI.md）：provider 接口（generate 結構化/chat/embed）、Ollama + openai-compatible 雙 provider（Zod 結構化輸出、超時、錯誤封裝）、4 個 role 模組（extractor/retriever/conversational/maintainer，含 prompt + Zod 契約 + run 骨架）、router（role→provider、conversational 雲優先 fallback 本地）、assemble（唯一組裝入口）、worker（兩階段共用消費邏輯）、.env.local AI_* 配置；本機 Ollama qwen3:8b 實測通過（retriever 揀實體 + conversational 無資料不幻覺）
+- 2026-12-28：T-009 完成——全站 UI 換裝（星海 1 Protoss 藍金風格）：globals.css 設計系統（切角面板/斜角邊/金色按鈕/資料表/badge）、Orbitron + Share_Tech_Mono（next/font 自託管）、favicon.svg、共用 site-header；只改樣式層，typecheck 0 錯、smoke 全 200
 - 2026-12-19：T-008 完成——讀取 API（無 N+1）、實體刪除 on_delete 三行為、Schema 管理與恢復日誌管理 API（全走寫入恢復）、基本 UI、Redis cacheHandler；三套冒煙測試全綠（36/36 + 12/12 + 20/20）
 - 2026-12-18：T-005 用户系统完成——Auth.js v5（JWT 策略、Cookie auth_token、TTL 15 分鐘、登入失敗不區分原因）、requireRole 守衛、POST /api/field-values（未登入 401/viewer 403/admin+editor 200）、/login 頁、seed 首個 admin；HTTP 冒煙測試 12/12
 - 2026-12-17：T-007 Docker/NPM 主體完成——Next.js 16 App Router 骨架、standalone 映像（非 root）、四容器 compose（proxy/internal 雙網路）、/api/health（Postgres/Redis 狀態、Redis 停機降級 200）、安全響應頭；開發機 NPM 埠 8081/8444（80 被他專案佔用）

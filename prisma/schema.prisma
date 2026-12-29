@@ -34,6 +34,7 @@ model User {
   accounts Account[]
 
   recoveryLogs WriteRecoveryLog[] @relation("RecoveryLogUser")
+  aiJobs        AiJob[]            @relation("AiJobUser")
 
   entityTypesCreated      EntityType[]      @relation("EntityTypeCreatedBy")
   entityTypesUpdated      EntityType[]      @relation("EntityTypeUpdatedBy")
@@ -224,7 +225,7 @@ model WriteRecoveryLog {
   retryCount     Int       @default(0) @map("retry_count")
   shardKey       String?   @map("shard_key") // 預留：分流目標分片標識
   userId         String?   @map("user_id") @db.Uuid // 操作人；系統任務為 null；ON DELETE SET NULL
-  actorType      String    @default("user") @map("actor_type") // user / system / api_key
+  actorType      String    @default("user") @map("actor_type") // user / system / api_key / ai
   requestIp      String?   @map("request_ip") // 寫入時 IP 校驗；Prisma 無 inet scalar，以文字存
 
   user User? @relation("RecoveryLogUser", fields: [userId], references: [id], onDelete: SetNull)
@@ -239,4 +240,30 @@ model WriteRecoveryLog {
   // Prisma 表達不了的索引見 prisma/migrations 中的 custom_indexes 遷移：
   //   idx_recovery_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')
   //   idx_users_email_lower UNIQUE (lower(email))
+}
+
+// ─── AI 異步任務隊列（docs/AI.md / SCHEMA.md 第 8 節）───
+// Redis 只做結果快取；任務狀態必須喺呢張表（禁止 Redis 存任務狀態）
+
+model AiJob {
+  id             String    @id @default(uuid()) @db.Uuid
+  idempotencyKey String    @unique @map("idempotency_key") // 輸入指紋 sha256(role+normalized_input)
+  role           String    @map("role") // maintainer / extractor / retriever / conversational
+  input          Json      @map("input") // 原始輸入
+  status         String    @default("pending") @map("status") // pending / running / succeeded / failed
+  result         Json?     @map("result") // 處理結果（成功後寫回 Redis 快取）
+  errorCode      String?   @map("error_code")
+  errorMessage   String?   @map("error_message")
+  retryCount     Int       @default(0) @map("retry_count")
+  userId         String?   @map("user_id") @db.Uuid // 觸發用戶；ON DELETE SET NULL
+  actorType      String    @default("user") @map("actor_type") // user / system / ai
+  createdAt      DateTime  @default(now()) @map("created_at")
+  completedAt    DateTime? @map("completed_at")
+
+  user User? @relation("AiJobUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt], map: "idx_ai_jobs_status_created")
+  // Prisma 表達不了的 partial index（見 migration）：
+  //   idx_ai_jobs_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')
+  @@map("ai_jobs")
 }

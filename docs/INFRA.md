@@ -109,5 +109,29 @@ text
 
 原：
 
-```markdown
+
 - `internal` 网络：Next.js ↔ Postgres / Redis
+
+
+
+| AI_PROVIDER_LOCAL | 本地 AI provider | ollama |
+| AI_PROVIDER_CLOUD | 收费 AI provider | openai-compatible |
+| OLLAMA_BASE_URL | Ollama 地址 | http://ollama:11434 |
+| OPENAI_API_KEY | 收费 AI 密钥 | 随机长字符串 |
+Ollama 部署段：
+
+markdown
+## Ollama 容器
+
+- 默认随项目 compose 走，加入 `internal` 网络，**不发布端口到宿主机**
+- 服务器能力到上限时可改为独立容器 + port 方式；两种部署方式都支持，切换只改配置
+- 数据卷持久化模型
+- 不加入 proxy 网络，只由 Next.js 通过 internal 网络访问
+Worker 段（阶段一不新增容器，阶段二加）：
+
+markdown
+## AI Worker
+
+- 阶段一：Route Handler 轮询 `/api/ai-jobs/process`，不新增容器
+- 阶段二：独立 worker 容器（同镜像不同 entrypoint），常驻消费
+- 两阶段共用 `lib/ai/worker.ts`

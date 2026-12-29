@@ -119,6 +119,29 @@ text
 
 详见 `docs/AUTH.md`。
 
+## 8. `ai_jobs`（AI 异步任务队列）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | uuid PK | |
+| idempotency_key | text unique | 输入指纹（sha256(role+normalized_input)） |
+| role | text | `maintainer`/`extractor`/`retriever`/`conversational` |
+| input | jsonb | 原始输入 |
+| status | text | `pending`/`running`/`succeeded`/`failed` |
+| result | jsonb | 处理结果（成功后写回 Redis 缓存） |
+| error_code / error_message | text | |
+| retry_count | integer | 默认 0 |
+| user_id | uuid FK → users.id (nullable) | 触发用户 |
+| actor_type | text | `user`/`system`/`ai` |
+| created_at / completed_at | timestamptz | |
+
+索引：`idx_ai_jobs_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')`、`idx_ai_jobs_idempotency (idempotency_key)`。
+
+写入规则：先插 `pending` 再处理；成功写结果 + 写回 Redis；失败 `retry_count++`；**禁止** Redis 存任务状态。
+write_recovery_logs.actor_type 说明加 'ai'。
+
+
+
 ## 索引策略
 
 ```sql

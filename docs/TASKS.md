@@ -15,4 +15,19 @@
 - [x] T-004 Schema 對齊新文檔：`json` data_type + `value_json`、移除 sessions 表、`user_id` FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
 - [x] T-007 Docker/NPM 主體：四容器 compose（proxy/internal 雙網路）、standalone Dockerfile（node:22-alpine 非 root + migrate 一次性服務）、安全響應頭、/api/health（Postgres/Redis 即時狀態，Redis 停機降級 200、Postgres 停機 503）、NPM 卷持久化；開發機埠 8081/8444（80 被他專案佔用）
 - [x] T-005 用户系统：Auth.js v5（JWT、Cookie `auth_token`、TTL 15 分鐘、登入失敗不區分原因）、bcryptjs 哈希、requireRole 守衛、POST /api/field-values（401/403/200 全鏈路）、/login 頁、seed 首個 admin（環境變數）；HTTP 冒煙測試 12/12
+- [x] T-016 AI UI 接線：首頁 AI 助手（ai-chat.tsx 對話歷史 session state、POST /api/ai/chat）+ admin AI 維護建議（ai-maintain.tsx 產生建議/kind badge）；globals.css 加 ai-chat/ai-suggestions 星海風格 class；typecheck 0 錯
+- [x] T-015 ai_jobs 隊列 + Redis 結果快取 + 輪詢：ai_jobs 表（migration + partial index idx_ai_jobs_status_retry）、submitAiJob（輸入指紋 sha256 冪等 + Redis 快取命中直返）、processPendingJobs（FOR UPDATE SKIP LOCKED、retry<3、成功寫回 Redis）、/api/ai/jobs（提交）+ /api/ai/jobs/[id]（輪詢，本人/admin）+ /api/ai-jobs/process（admin worker）；worker.ts 派發 4 條完整管線；實測提交→消費→冪等→快取全鏈路
+- [x] T-014 maintainer 管線：buildMaintenanceSummary（實體/欄位值/重複 name/必填缺值/空值/failed 日誌統計，固定查詢批次處理）+ runMaintenance 建議 + /api/ai/maintain（admin）；只讀唔寫入（人工確認後經既有路徑執行）；Ollama 實測建議含字段命名/資料品質/日誌告警
+- [x] T-013 conversational 對話管線：chatWithEntities（entityIds → getEntityValues + assemble 唯一入口組裝 → runConversational 組話）+ /api/ai/chat；entityIds 上限 10、雲掛回「系統忙碌」；Ollama 實測：問名/問分答啱，問上下文冇嘅資料明言冇（防幻覺）
+- [x] T-012 retriever 檢索管線：searchCandidateEntities（value_text ILIKE + value_json string_contains、name 標籤、去重無 N+1）→ runRetriever 候選內揀 entity_id（防虛構）+ /api/ai/retrieve（登入即可用）；無候選唔 call AI；Ollama 實測補習社/茶餐廳都揀啱
+- [x] T-011 extractor 寫入管線：extractAndWrite（schemaContext 送入 prompt 防欄位幻覺 → 依 DB schema 驗證 slug/值 → 每欄位 writeWithRecovery INSERT actor_type=ai）+ /api/ai/extract（admin/editor）；Ollama 實測建客戶實體 + select 非法選項攔截
+- [x] T-010 AI provider 抽象 + role 接口：lib/ai（provider 接口 generate/chat/embed、ollama + openai-compatible 雙 provider、4 roles + router 降級 + assemble + worker）、env AI_* 配置；Ollama qwen3:8b 實測 retriever 揀實體 + conversational 防幻覺
+- [x] T-009 全站 UI 換裝（星海 1 Protoss 風格）：globals.css 設計系統（切角面板/金按鈕/資料表/badge）+ 12 個 UI 檔換 class + Orbitron/Share_Tech_Mono（next/font 自託管）+ favicon.svg + site-header；只改樣式層，功能/API/邏輯零改動
 - [x] T-008 讀取與管理面：讀取 API（實體欄位值無 N+1 / 列表 / 依值篩選 / 反向查找）、實體刪除（on_delete restrict/set_null/cascade 應用層執行 + 可重放）、Schema 管理 API（admin、全走寫入恢復）、恢復日誌管理 API（查看 + 觸發重放）、基本 UI（/、/types/[slug]、/entities/[id]、/admin）、Redis cacheHandler（共享快取、降級不拋錯）；冒煙測試 20/20
+
+
+
+
+
+
+

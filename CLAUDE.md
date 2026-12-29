@@ -23,6 +23,7 @@
 | 认证/权限/用户 | `docs/AUTH.md` |
 | Docker/NPM/Redis/部署 | `docs/INFRA.md` |
 | 架构/选型疑问 | `docs/ARCHITECTURE.md` |
+| AI/LLM/embedding/对话 AI/ai_jobs/worker | `docs/AI.md`、`docs/SCHEMA.md`、`docs/CONVERSATION.md` |
 | 任何 task | `.claude/commands/harness.md` |
 
 ## 硬约束（不可违反，详见对应 L1 文档）

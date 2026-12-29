@@ -26,6 +26,8 @@
 | 读所有数据 | ✅ | ✅ | ✅ |
 | 查看恢复日志 | ✅ | ❌ | ❌ |
 | 触发重放恢复任务 | ✅ | ❌ | ❌ |
+| 触发 AI 写入 | ✅ | ✅ | ❌ |
+| 触发 AI 管理任务（maintainer） | ✅ | ❌ | ❌ |
 
 ## 认证实现
 
@@ -51,3 +53,5 @@
 - `field_values.created_by` 必非空；系统重放继承原日志 `user_id`
 - **禁止**信任客户端传入的用户 ID，一律从 `auth()` 取 `session.user.id`
 - 用户关联用 `onDelete: SetNull`，**禁止** `Cascade`
+- `actor_type` 新增 `'ai'`；AI 触发的写入 `user_id` 继承触发它的登录用户
+- conversational 角色无写入权限，权限校验仍以触发用户为准

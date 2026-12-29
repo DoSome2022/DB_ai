@@ -15,7 +15,7 @@ export type WriteAction = (typeof WRITE_ACTIONS)[number];
 export const LOG_STATUSES = ['pending', 'succeeded', 'failed', 'recovered'] as const;
 export type LogStatus = (typeof LOG_STATUSES)[number];
 
-export const ACTOR_TYPES = ['user', 'system', 'api_key'] as const;
+export const ACTOR_TYPES = ['user', 'system', 'api_key', 'ai'] as const; // ai：AI extractor 產出嘅寫入（docs/AI.md）
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
 export const ROLES = ['admin', 'editor', 'viewer'] as const;

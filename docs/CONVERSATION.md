@@ -21,6 +21,7 @@ WhatsApp 对话记录存于独立的 MongoDB 实例，与 PostgreSQL 关系模�
 | timestamp | Date | 消息时间 |
 | status | string | `sent` / `delivered` / `read` / `failed` |
 | metadata | object | 扩展字段 |
+| ai_role | string (nullable) | 若为 AI 对话：`maintainer`/`extractor`/`retriever`/`conversational` |
 
 ### `conversations`
 
@@ -43,6 +44,9 @@ WhatsApp 对话记录存于独立的 MongoDB 实例，与 PostgreSQL 关系模�
 - 对话文档引用实体时存 `entity_id` 字符串，**禁止**跨库原子事务
 - 消息体 `content` 结构完全自由，**禁止**在应用层强制统一 schema
 - 高写入路径用 `insertOne` / `insertMany`，避免读-改-写
+- AI 对话记录进 `messages`（含 `ai_role`），上下文每次从 MongoDB 取，**禁止** Redis/DB session
+- AI 检索结果（retriever 回传的 entity_id 列表）**不落库**，仅作响应返回
+
 
 ## 禁止事项
 

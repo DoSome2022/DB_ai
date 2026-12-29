@@ -41,3 +41,5 @@
 - **禁止** `succeeded` 后立即物理删除，保留至少 24h
 - **禁止**重放跳过 `idempotency_key` 检查
 - **禁止** `payload` 存密码、token、密钥明文
+- **禁止** payload 存 AI 转换后数据；AI 产生写入时 payload 存「用户原始输入 + AI 原始输出 + Zod 校验结果」
+- **禁止** AI 绕过 withRecovery 直接写业务表

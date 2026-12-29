@@ -13,6 +13,7 @@
 | 反向代理 | Nginx Proxy Manager（Docker 容器） | 入口、SSL、路由 |
 | 认证 | Auth.js v5（JWT 策略）+ Prisma Adapter | 用户系统 |
 | 容器编排 | Docker Compose | 统一管理 |
+| AI | Ollama（本地，默认）/ OpenAI-compatible（收费，可选） | role 抽象：maintainer/extractor/retriever/conversational |
 
 ## 选型理由
 
@@ -62,3 +63,7 @@ MongoDB 作为**独立的对话记录存储**，不参与自定义字段的关�
 - **禁止**跨 PostgreSQL 与 MongoDB 做原子事务
 - 对话写入失败不记入 PostgreSQL 的 `write_recovery_logs`，由 MongoDB 自身的副本集与重试机制保证
 - MongoDB 不参与 `field_relations` 的引用完整性校验
+
+## AI 为何不直接写 DB
+
+AI 是数据消费者与建议者，不是新写入路径。所有 AI 写入经 `write_recovery_logs`（先记意图再写），`actor_type='ai'`，`user_id` 继承触发用户；conversational 角色无写入工具、不直接查库，只接收后台组装的结构化结果。此设计保证恢复日志原子性、权限校验入口统一、审计可追溯。
