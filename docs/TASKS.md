@@ -15,6 +15,7 @@
 - [x] T-004 Schema 對齊新文檔：`json` data_type + `value_json`、移除 sessions 表、`user_id` FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
 - [x] T-007 Docker/NPM 主體：四容器 compose（proxy/internal 雙網路）、standalone Dockerfile（node:22-alpine 非 root + migrate 一次性服務）、安全響應頭、/api/health（Postgres/Redis 即時狀態，Redis 停機降級 200、Postgres 停機 503）、NPM 卷持久化；開發機埠 8081/8444（80 被他專案佔用）
 - [x] T-005 用户系统：Auth.js v5（JWT、Cookie `auth_token`、TTL 15 分鐘、登入失敗不區分原因）、bcryptjs 哈希、requireRole 守衛、POST /api/field-values（401/403/200 全鏈路）、/login 頁、seed 首個 admin（環境變數）；HTTP 冒煙測試 12/12
+- [x] T-017 RAG 串聯：chatWithEntities 自動檢索（無顯式 entityIds → 關鍵字候選 → retriever 揀 → assemble → 回答；檢索失敗降級當無資料）+ searchCandidateEntities CJK 二元組拆詞（成句問句可命中，無 jieba 依賴）；Ollama 實測：問名/問分自動搵到實體答啱、無相關明言冇
 - [x] T-016 AI UI 接線：首頁 AI 助手（ai-chat.tsx 對話歷史 session state、POST /api/ai/chat）+ admin AI 維護建議（ai-maintain.tsx 產生建議/kind badge）；globals.css 加 ai-chat/ai-suggestions 星海風格 class；typecheck 0 錯
 - [x] T-015 ai_jobs 隊列 + Redis 結果快取 + 輪詢：ai_jobs 表（migration + partial index idx_ai_jobs_status_retry）、submitAiJob（輸入指紋 sha256 冪等 + Redis 快取命中直返）、processPendingJobs（FOR UPDATE SKIP LOCKED、retry<3、成功寫回 Redis）、/api/ai/jobs（提交）+ /api/ai/jobs/[id]（輪詢，本人/admin）+ /api/ai-jobs/process（admin worker）；worker.ts 派發 4 條完整管線；實測提交→消費→冪等→快取全鏈路
 - [x] T-014 maintainer 管線：buildMaintenanceSummary（實體/欄位值/重複 name/必填缺值/空值/failed 日誌統計，固定查詢批次處理）+ runMaintenance 建議 + /api/ai/maintain（admin）；只讀唔寫入（人工確認後經既有路徑執行）；Ollama 實測建議含字段命名/資料品質/日誌告警

@@ -23,19 +23,36 @@ export interface RetrieveResult {
 }
 
 const MAX_CANDIDATES = 50;
+const MAX_SEARCH_TERMS = 20;
+
+/**
+ * CJK 拆詞（二元組 bigram）：問句通常係成句，唔會直接 match 到欄位值；
+ * 拆成 2 字組再 OR 搜尋（無 jieba 依賴，對短問句效果足夠）。
+ * 例：「深水埗嗰間補習社」→ 深水/水埗/…/補習/習社 → 中「補習」。
+ */
+function cjkTerms(text: string): string[] {
+  const cjk = text.replace(/[^一-鿿]/g, '');
+  if (cjk.length === 0) return [];
+  if (cjk.length <= 2) return [cjk];
+  const terms = new Set<string>();
+  for (let i = 0; i < cjk.length - 1; i++) terms.add(cjk.slice(i, i + 2));
+  return [...terms].slice(0, MAX_SEARCH_TERMS);
+}
 
 /** 關鍵字 + JSONB 檢索：value_text 不分大小寫包含 + value_json 字串包含 */
 export async function searchCandidateEntities(
   keyword: string,
   limit: number = MAX_CANDIDATES,
 ): Promise<RetrieveCandidate[]> {
+  // 成句關鍵字 + CJK 二元組一齊 OR（任一命中即入候選）
+  const terms = [keyword, ...cjkTerms(keyword)];
   const rows = await prisma.fieldValue.findMany({
     where: {
-      OR: [
-        { valueText: { contains: keyword, mode: 'insensitive' } },
+      OR: terms.flatMap((term) => [
+        { valueText: { contains: term, mode: 'insensitive' } },
         // JSONB 文字化搜尋（string_contains：巢狀值字串包含）
-        { valueJson: { string_contains: keyword } },
-      ],
+        { valueJson: { string_contains: term } },
+      ]),
     },
     select: { entityId: true, valueText: true },
     orderBy: { updatedAt: 'desc' },

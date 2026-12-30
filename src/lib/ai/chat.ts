@@ -3,8 +3,10 @@ import { prisma } from '../db';
 import { getEntityValues } from '../field-values/read';
 import { assembleEntityList, type EntityContext } from './assemble';
 import { AiProviderError } from './provider';
+import { searchCandidateEntities } from './retrieve';
 import { resolveProvider } from './router';
 import { runConversational } from './roles/conversational';
+import { runRetriever } from './roles/retriever';
 
 // conversational 管線（T-013，docs/AI.md 硬約束）：
 //   - 後台（呢度）負責：讀取 + 組裝（唯一入口 assemble.ts）→ 交俾 AI 組話
@@ -16,6 +18,8 @@ export interface ChatResult {
   provider: string;
   /** 本次組裝咗邊啲實體（後台已過濾，AI 只係被動接收） */
   entityIds: string[];
+  /** 實體係由問句自動檢索揀出（true）定係呼叫方顯式傳入（false） */
+  autoRetrieved: boolean;
 }
 
 const entityIdSchema = z.uuid();
@@ -43,7 +47,11 @@ async function assembleContext(entityIds: string[]): Promise<{ assembled: string
   return { assembled: contexts.length > 0 ? assembleEntityList(contexts) : null, contexts };
 }
 
-/** 完整對話：後台組裝 → conversational 組話。entityIds 上限 10（防上下文過大）。 */
+/**
+ * 完整對話：後台組裝 → conversational 組話。entityIds 上限 10（防上下文過大）。
+ * RAG 串聯（T-017）：冇顯式 entityIds 時，問句自動走檢索
+ * （關鍵字候選 → retriever 揀 → 揀中實體送入組裝）；檢索失敗唔影響對話（當無資料）。
+ */
 export async function chatWithEntities({
   userMessage,
   entityIds = [],
@@ -53,11 +61,32 @@ export async function chatWithEntities({
 }): Promise<ChatResult> {
   const message = userMessage.trim();
   if (!message) {
-    return { reply: '請輸入訊息。', provider: 'none', entityIds: [] };
+    return { reply: '請輸入訊息。', provider: 'none', entityIds: [], autoRetrieved: false };
   }
 
   const validIds = [...new Set(entityIds)].filter((id) => entityIdSchema.safeParse(id).success).slice(0, 10);
-  const { assembled } = await assembleContext(validIds);
+
+  // 自動檢索（只有冇顯式傳入時先行）
+  let finalIds = validIds;
+  let autoRetrieved = false;
+  if (finalIds.length === 0) {
+    try {
+      const candidates = await searchCandidateEntities(message, 10);
+      if (candidates.length > 0) {
+        const retriever = resolveProvider('retriever');
+        if (retriever) {
+          const picked = await runRetriever(retriever.provider, { query: message, candidates });
+          finalIds = picked.entityIds;
+          autoRetrieved = true;
+        }
+      }
+    } catch (error) {
+      // 檢索降級：唔當錯誤，conversational 會以「無資料」回答
+      console.warn('[ai/chat] 自動檢索失敗，降級為無上下文對話：', error);
+    }
+  }
+
+  const { assembled } = await assembleContext(finalIds);
 
   const resolved = resolveProvider('conversational');
   if (!resolved) {
@@ -65,10 +94,10 @@ export async function chatWithEntities({
   }
   try {
     const out = await runConversational(resolved.provider, { userMessage: message, assembled });
-    return { reply: out.reply, provider: resolved.provider.name, entityIds: validIds };
+    return { reply: out.reply, provider: resolved.provider.name, entityIds: finalIds, autoRetrieved };
   } catch (error) {
     // 收費雲掛咗 → 「系統忙碌」而非亂答（AI.md 降級策略）
     console.error('[ai/chat] conversational 失敗:', error);
-    return { reply: '系統忙碌，請稍後再試。', provider: resolved.provider.name, entityIds: validIds };
+    return { reply: '系統忙碌，請稍後再試。', provider: resolved.provider.name, entityIds: finalIds, autoRetrieved };
   }
 }

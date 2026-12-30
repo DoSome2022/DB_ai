@@ -9,3 +9,4 @@
 | 2026-12-19 17:54 | 跨日延續同一工作階段（讀取/管理 API + UI + cacheHandler 收尾）；文件無外部變更 | T-008 讀取與管理面收尾 |
 | 2026-12-28 20:10 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, harness.md（UI task 無對應 L1，按 harness 通用規則） | T-009 全站 UI 換裝（星海 1 Protoss 風格） |
 | 2026-12-29 11:30 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, AI.md（L1）、SCHEMA.md ai_jobs 段、CONVERSATION.md、RECOVERY_LOG.md、harness.md | T-010 AI provider 抽象 + role 接口 |
+| 2026-12-30 09:40 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, AI.md（L1）、SCHEMA.md、harness.md | T-017 RAG 串聯（chat 自動檢索） |
