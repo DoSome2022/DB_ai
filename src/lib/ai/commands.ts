@@ -4,6 +4,7 @@ import { writeWithRecovery } from '../recovery/intent';
 import { executeSchemaWrite } from '../schema/write';
 import { executeDocumentWrite } from '../documents/write';
 import { getDocumentEntityContexts } from '../documents/read';
+import { addFreeDataToDocument, listDocumentRecords } from '../documents/parse';
 import { extractAndWrite } from './extract-write';
 
 // 聊天指令（T-020）：/all 全數據總覽、/create 建立數據類型、/add 加入數據。
@@ -312,6 +313,25 @@ async function handleSlug(rest: string, userId: string): Promise<CommandResult> 
   return { handled: true, kind: 'command', text: `已將欄位「${field.name}」嘅 slug 改為「${newSlug}」。` };
 }
 
+/** 建立文件（/doc new 同自然語言「建立文件 X」共用；行恢復路徑） */
+export async function createDocument(title: string, userId: string): Promise<CommandResult> {
+  const result = await writeWithRecovery({
+    tableName: TABLE_DOCUMENTS,
+    action: 'INSERT',
+    payload: { title },
+    ctx: { userId, actorType: 'user' },
+    execute: (tx, p, c) => executeDocumentWrite(tx, p, c, 'documents', 'INSERT'),
+  });
+  if (!result.ok) {
+    return { handled: true, kind: 'command', text: `建立文件失敗：${result.errorCode ?? result.errorMessage ?? '未知'}` };
+  }
+  return {
+    handled: true,
+    kind: 'command',
+    text: `已建立文件《${title}》。\n文件係「題目 + 範圍 + 歸納數據」嘅容器（導航欄「文件」可以睇到）；要加入內容用「/doc scope ${title} | 範圍」同「/doc add ${title} | 關鍵字」。`,
+  };
+}
+
 /** /doc 文件系統指令（T-023）：list / new / scope / add / view / remove */
 async function handleDoc(rest: string, userId: string): Promise<CommandResult> {
   const text = rest.trim();
@@ -341,17 +361,7 @@ async function handleDoc(rest: string, userId: string): Promise<CommandResult> {
 
   if (sub === 'new') {
     if (!args) return { handled: true, kind: 'command', text: '用法：/doc new <題目>' };
-    const result = await writeWithRecovery({
-      tableName: TABLE_DOCUMENTS,
-      action: 'INSERT',
-      payload: { title: args },
-      ctx: { userId, actorType: 'user' },
-      execute: (tx, p, c) => executeDocumentWrite(tx, p, c, 'documents', 'INSERT'),
-    });
-    if (!result.ok) {
-      return { handled: true, kind: 'command', text: `建立文件失敗：${result.errorCode ?? result.errorMessage ?? '未知'}` };
-    }
-    return { handled: true, kind: 'command', text: `已建立文件《${args}》.\n可以 /doc scope 《${args}》 | 範圍內容 同 /doc add 《${args}》 | 關鍵字 歸納數據。` };
+    return createDocument(args, userId);
   }
 
   if (sub === 'scope') {
@@ -410,12 +420,46 @@ async function handleDoc(rest: string, userId: string): Promise<CommandResult> {
     const doc = await resolveDoc(args);
     if (!doc) return { handled: true, kind: 'command', text: `搵唔到文件《${args}》。` };
     const contexts = await getDocumentEntityContexts(doc.id);
-    const lines = [`《${doc.title}》`, doc.scope ? `範圍：${doc.scope}` : '範圍：（未設定）', `關聯數據（${contexts.length} 筆）：`];
+    const records = await listDocumentRecords(doc.id);
+    const lines = [`《${doc.title}》`, doc.scope ? `範圍：${doc.scope}` : '範圍：（未設定）'];
+    if (records.length > 0) {
+      lines.push(`自由數據（${records.length} 組）：`);
+      for (const r of records) {
+        lines.push(...r.data.map((p) => `· ${p.key}：${p.value}`));
+      }
+    }
+    lines.push(`關聯數據（${contexts.length} 筆）：`);
     for (const c of contexts) {
       const name = c.fields.find((f) => f.name === '名稱')?.value ?? c.fields[0]?.value ?? '?';
       lines.push(`· [${c.typeLabel}] ${name}`);
     }
     return { handled: true, kind: 'command', text: lines.join('\n') };
+  }
+
+  if (sub === 'data') {
+    const sep = args.indexOf('|');
+    const title = sep === -1 ? args : args.slice(0, sep).trim();
+    const content = sep === -1 ? '' : args.slice(sep + 1).trim();
+    if (!title || !content) return { handled: true, kind: 'command', text: '用法：/doc data <題目> | <欄位：值 內容>' };
+    const doc = await resolveDoc(title);
+    if (!doc) return { handled: true, kind: 'command', text: `搵唔到文件《${title}》。` };
+    try {
+      const result = await addFreeDataToDocument({ documentId: doc.id, text: content, userId });
+      if (!result.ok || !result.pairs) {
+        return { handled: true, kind: 'command', text: `加入失敗：${result.error ?? '未知'}` };
+      }
+      const pendingText =
+        (result.pending ?? []).length > 0
+          ? `\n\n以下欄位喺系統未有對應類型：\n${result.pending!.map((p) => `· ${p.name}（值：${p.value}）`).join('\n')}\n（喺網頁 AI 助手會彈窗問你要唔要建立）`
+          : '';
+      return {
+        handled: true,
+        kind: 'command',
+        text: `已加入《${title}》嘅自由數據：\n${result.pairs.map((p) => `· ${p.key}：${p.value}`).join('\n')}${pendingText}`,
+      };
+    } catch {
+      return { handled: true, kind: 'command', text: 'AI 暫時無法解析，請稍後再試。' };
+    }
   }
 
   if (sub === 'remove') {

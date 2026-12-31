@@ -39,7 +39,7 @@ export async function findDocumentsForEntities(entityIds: string[], limit = 5): 
   });
 }
 
-/** 文件關聯嘅實體上下文（供 AI 整合） */
+/** 文件關聯嘅實體上下文（供 AI 整合 + 文件詳情頁） */
 export async function getDocumentEntityContexts(documentId: string, limit = 10): Promise<EntityContext[]> {
   const links = await prisma.documentEntity.findMany({
     where: { documentId },
@@ -56,6 +56,7 @@ export async function getDocumentEntityContexts(documentId: string, limit = 10):
       select: { entityType: { select: { name: true } } },
     });
     contexts.push({
+      id: link.entityId,
       typeLabel: first?.entityType?.name ?? '未知類型',
       fields: values.map((v) => ({
         name: v.name,

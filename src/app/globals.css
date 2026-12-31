@@ -1218,3 +1218,34 @@ a:hover {
   border: 1px solid rgba(63, 182, 255, 0.14);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
 }
+
+/* ---------- 待建項目確認彈窗（T-027） ---------- */
+.pending-panel {
+  display: block;
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(217, 164, 65, 0.5);
+  background: rgba(217, 164, 65, 0.06);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+.pending-panel__title {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--gold-hi);
+}
+
+.pending-panel__item {
+  display: flex;
+  margin: 0.15rem 0;
+  font-size: 13px;
+}
+
+.pending-panel__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  flex-wrap: wrap;
+}

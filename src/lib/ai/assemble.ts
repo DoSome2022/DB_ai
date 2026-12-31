@@ -2,6 +2,8 @@
 // conversational 只可以見到呢度組裝好嘅結構化文字；呢度冇 AI 呼叫，純格式化。
 
 export interface EntityContext {
+  /** 實體 id（詳情頁連結用；AI 組裝唔會用） */
+  id?: string;
   /** 實體類型名 + slug */
   typeLabel: string;
   /** 欄位值（已由讀取邏輯整理；含敏感欄位時由組裝方先做脫敏） */

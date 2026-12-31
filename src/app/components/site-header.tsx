@@ -4,7 +4,7 @@ import { LogoutButton } from './logout-button';
 // 站台 Header（server component：唔 call auth()，user 由頁面傳入）
 interface SiteHeaderProps {
   user: { email?: string | null; role: string };
-  active?: 'home' | 'admin';
+  active?: 'home' | 'admin' | 'docs';
 }
 
 export function SiteHeader({ user, active }: SiteHeaderProps) {
@@ -25,6 +25,13 @@ export function SiteHeader({ user, active }: SiteHeaderProps) {
             aria-current={active === 'home' ? 'page' : undefined}
           >
             首頁
+          </Link>
+          <Link
+            href="/docs"
+            className={active === 'docs' ? 'nav-link is-active' : 'nav-link'}
+            aria-current={active === 'docs' ? 'page' : undefined}
+          >
+            文件
           </Link>
           {user.role === 'admin' ? (
             <Link
