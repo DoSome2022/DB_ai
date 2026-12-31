@@ -30,11 +30,37 @@ export function AiChat() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ message: text }),
       });
+      if (res.status === 401) {
+        // 登入 session 過期（JWT 15 分鐘強制過期，docs/AUTH.md）：直接導向登入頁
+        window.location.href = '/login';
+        return;
+      }
       if (!res.ok) {
-        setError(`AI 暫時無法回應（${res.status}）。`);
+        // 寫入失敗（422）有結構化原因：顯示具體原因而唔係食咗佢
+        const body = (await res.json().catch(() => null)) as {
+          reason?: string;
+          skippedFields?: Array<{ fieldSlug: string; reason: string }>;
+        } | null;
+        const REASON_TEXT: Record<string, string> = {
+          NO_ENTITY_TYPE: 'AI 未能識別要寫入邊個實體類型，試下寫清楚（例如「幫加入數據 水果 橙」）。',
+          UNKNOWN_ENTITY_TYPE: 'AI 識別嘅實體類型唔存在，請用平台已建立嘅類型。',
+          NO_VALID_FIELDS: 'AI 搵到類型但欄位值全部唔通過驗證。',
+          PARTIAL_WRITE_FAILED: '部分寫入失敗（可經恢復日誌重放）。',
+          INVALID_TEXT: '輸入唔啱格式。',
+        };
+        const reason = body?.reason ?? '';
+        const skipped = (body?.skippedFields ?? []).map((s) => `${s.fieldSlug}（${s.reason}）`).join('、');
+        const text = REASON_TEXT[reason] ?? (reason ? `寫入失敗：${reason}` : `AI 暫時無法回應（${res.status}）`);
+        setHistory((h) => [
+          ...h,
+          { role: 'assistant', text: skipped ? `${text}\n跳過：${skipped}` : text },
+        ]);
       } else {
-        const data = (await res.json()) as { kind?: string; reply?: string; ok?: boolean; entityTypeSlug?: string; writtenFields?: number; skippedFields?: Array<{ fieldSlug: string; reason: string }>; reason?: string };
-        if (data.kind === 'write') {
+        const data = (await res.json()) as { kind?: string; text?: string; reply?: string; ok?: boolean; entityTypeSlug?: string; writtenFields?: number; skippedFields?: Array<{ fieldSlug: string; reason: string }>; reason?: string };
+        if (data.kind === 'command') {
+          // 指令結果（/all /create /add）
+          setHistory((h) => [...h, { role: 'assistant', text: data.text ?? '（冇回應）' }]);
+        } else if (data.kind === 'write') {
           // 寫入結果（T-019）：顯示建立咗幾多實體/欄位 + 跳過項
           const parts: string[] = [];
           if (data.ok) {

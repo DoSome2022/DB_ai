@@ -31,7 +31,7 @@ const MAX_SEARCH_TERMS = 20;
  * 拆成 2 字組再 OR 搜尋（無 jieba 依賴，對短問句效果足夠）。
  * 例：「深水埗嗰間補習社」→ 深水/水埗/…/補習/習社 → 中「補習」。
  */
-function cjkTerms(text: string): string[] {
+export function cjkTerms(text: string): string[] {
   const cjk = text.replace(/[^一-鿿]/g, '');
   if (cjk.length === 0) return [];
   if (cjk.length <= 2) return [cjk];

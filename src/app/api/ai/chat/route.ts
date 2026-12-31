@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuthError, requireUser } from '../../../../lib/auth-guard';
 import { chatWithEntities } from '../../../../lib/ai/chat';
 import { extractAndWrite } from '../../../../lib/ai/extract-write';
+import { handleAiCommand } from '../../../../lib/ai/commands';
 import { AiProviderError } from '../../../../lib/ai/provider';
 
 // /api/ai/chat：對話入口（T-013 只讀）+ 寫入意圖路由（T-019）。
@@ -27,6 +28,12 @@ export async function POST(req: Request) {
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: 'INVALID_PAYLOAD' }, { status: 400 });
+    }
+
+    // 指令（/all /create /add）：確定性路徑優先，唔經 AI
+    const command = await handleAiCommand(parsed.data.message, user.id);
+    if (command) {
+      return NextResponse.json(command, { status: 200 });
     }
 
     // 寫入意圖 → extractor 管線（AI 寫入經 withRecovery、actor_type=ai）

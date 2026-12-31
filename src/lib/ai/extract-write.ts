@@ -51,9 +51,9 @@ interface ValidatedGroup {
 
 /**
  * 用 extractor 將用戶輸入轉成已驗證嘅寫入意圖（唔執行寫入）。
- * 回傳 { entityTypeId, groups: [{ writes, skipped }] } | null。
+ * forcedTypeSlug：指令 /add 指定類型時強制使用（AI 仍負責欄位值抽取）。
  */
-async function buildIntent(text: string) {
+async function buildIntent(text: string, forcedTypeSlug?: string) {
   const resolved = resolveProvider('extractor');
   if (!resolved) {
     throw new AiProviderError('無可用本地 AI provider（檢查 OLLAMA_* 配置）', 'extractor');
@@ -74,7 +74,7 @@ async function buildIntent(text: string) {
     .join('\n');
   const intent = await runExtractor(resolved.provider, { text, schemaContext });
 
-  const entityTypeSlug = intent.entityTypeSlug;
+  const entityTypeSlug = forcedTypeSlug ?? intent.entityTypeSlug;
   if (!entityTypeSlug) {
     return { intent, intentOutcome: 'no-type' as const };
   }
@@ -134,16 +134,19 @@ async function buildIntent(text: string) {
 export async function extractAndWrite({
   text,
   userId,
+  entityTypeSlug,
 }: {
   text: string;
   userId: string;
+  /** 強制指定實體類型（/add 指令用）；缺省由 AI 自行判斷 */
+  entityTypeSlug?: string;
 }): Promise<ExtractWriteResult> {
   const parsedText = userTextSchema.safeParse(text);
   if (!parsedText.success) {
     return { ok: false, reason: 'INVALID_TEXT' };
   }
 
-  const built = await buildIntent(parsedText.data);
+  const built = await buildIntent(parsedText.data, entityTypeSlug);
   const rawIntent = built.intent;
   if (built.intentOutcome === 'no-type') {
     return { ok: false, reason: 'NO_ENTITY_TYPE', rawIntent };
