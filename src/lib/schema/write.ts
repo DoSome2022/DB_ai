@@ -50,16 +50,39 @@ async function executeEntityTypeWrite(
     return { recordId: id };
   }
   if (action === 'INSERT') {
-    const { name, slug } = parsePayload(payload, z.object({ name: z.string().min(1), slug: z.string().min(1) }));
+    const { name, slug, parentTypeId } = parsePayload(
+      payload,
+      z.object({ name: z.string().min(1), slug: z.string().min(1), parentTypeId: z.uuid().nullable().optional() }),
+    );
     const row = await tx.entityType.create({
-      data: { name, slug, createdBy: ctx.userId, updatedBy: ctx.userId },
+      data: {
+        name,
+        slug,
+        ...(parentTypeId !== undefined ? { parentTypeId } : {}),
+        createdBy: ctx.userId,
+        updatedBy: ctx.userId,
+      },
     });
     return { recordId: row.id };
   }
-  const { id, name } = parsePayload(payload, z.object({ id: z.uuid(), name: z.string().min(1).optional() }));
+  const { id, name, slug, parentTypeId } = parsePayload(
+    payload,
+    z.object({
+      id: z.uuid(),
+      name: z.string().min(1).optional(),
+      slug: z.string().min(1).optional(),
+      // 分組移動（T-022）：null = 移回頂層
+      parentTypeId: z.uuid().nullable().optional(),
+    }),
+  );
   const row = await tx.entityType.update({
     where: { id },
-    data: { ...(name !== undefined ? { name } : {}), updatedBy: ctx.userId },
+    data: {
+      ...(name !== undefined ? { name } : {}),
+      ...(slug !== undefined ? { slug } : {}),
+      ...(parentTypeId !== undefined ? { parentTypeId } : {}),
+      updatedBy: ctx.userId,
+    },
   });
   return { recordId: row.id };
 }
@@ -122,6 +145,7 @@ async function executeFieldDefinitionWrite(
     z.object({
       id: z.uuid(),
       name: z.string().min(1).optional(),
+      slug: z.string().min(1).optional(),
       config: z.unknown().optional(),
       isRequired: z.boolean().optional(),
       sortOrder: z.number().int().optional(),
@@ -138,6 +162,7 @@ async function executeFieldDefinitionWrite(
     where: { id: parsed.id },
     data: {
       ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+      ...(parsed.slug !== undefined ? { slug: parsed.slug } : {}),
       ...(parsed.config !== undefined ? { config: parsed.config as never } : {}),
       ...(parsed.isRequired !== undefined ? { isRequired: parsed.isRequired } : {}),
       ...(parsed.sortOrder !== undefined ? { sortOrder: parsed.sortOrder } : {}),

@@ -25,4 +25,3 @@ CREATE INDEX "idx_ai_jobs_status_created" ON "ai_jobs"("status", "created_at");
 
 -- AddForeignKey
 ALTER TABLE "ai_jobs" ADD CONSTRAINT "ai_jobs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-

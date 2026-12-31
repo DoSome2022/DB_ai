@@ -44,6 +44,8 @@ model User {
   fieldRelationsUpdated   FieldRelation[]   @relation("FieldRelationUpdatedBy")
   fieldValuesCreated      FieldValue[]      @relation("FieldValueCreatedBy")
   fieldValuesUpdated      FieldValue[]      @relation("FieldValueUpdatedBy")
+  documentsCreated        Document[]        @relation("DocumentCreatedBy")
+  documentsUpdated        Document[]        @relation("DocumentUpdatedBy")
 
   @@map("users")
 }
@@ -92,6 +94,8 @@ model EntityType {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
   slug      String   @unique
+  // 分組層級（T-022）：類型可掛喺另一個類型下（例如「加菲沙共和國」→ 食物/歷史/人物）
+  parentTypeId String? @map("parent_type_id") @db.Uuid
   createdBy String?  @map("created_by") @db.Uuid
   updatedBy String?  @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -100,10 +104,14 @@ model EntityType {
   createdByUser User? @relation("EntityTypeCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
   updatedByUser User? @relation("EntityTypeUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
+  parent   EntityType?   @relation("EntityTypeParent", fields: [parentTypeId], references: [id], onDelete: SetNull)
+  children EntityType[]  @relation("EntityTypeParent")
+
   fieldDefinitions        FieldDefinition[] @relation("FieldDefinitionEntityType")
   fieldRelationsAsTarget  FieldRelation[]   @relation("FieldRelationTargetEntityType")
   fieldValues             FieldValue[]
 
+  @@index([parentTypeId])
   @@map("entity_types")
 }
 
@@ -266,4 +274,39 @@ model AiJob {
   // Prisma 表達不了的 partial index（見 migration）：
   //   idx_ai_jobs_status_retry (status, retry_count, created_at) WHERE status IN ('pending','failed')
   @@map("ai_jobs")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+
+// 文件系統（T-023）：為某主題定題目 + 範圍，歸納相關實體數據；
+// AI 對話時讀取相關文件內容做整合。
+model Document {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String
+  scope     String   @default("") // 範圍說明（AI 整合時讀呢段）
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  createdByUser User? @relation("DocumentCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User? @relation("DocumentUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  entities DocumentEntity[]
+
+  @@map("documents")
+}
+
+// 文件 ↔ 實體（實體唔係獨立表：entity_id 存 field_values 嘅 entityId 字串，應用層一致性）
+model DocumentEntity {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  entityId   String   @map("entity_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, entityId])
+  @@index([entityId])
+  @@map("document_entities")
 }

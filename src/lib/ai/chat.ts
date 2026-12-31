@@ -4,6 +4,7 @@ import { getEntityValues } from '../field-values/read';
 import { assembleEntityList, type EntityContext } from './assemble';
 import { AiProviderError } from './provider';
 import { searchCandidateEntities } from './retrieve';
+import { findDocumentsForEntities, getDocumentEntityContexts, searchDocuments } from '../documents/read';
 import { resolveProvider } from './router';
 import { runConversational } from './roles/conversational';
 import { runRetriever } from './roles/retriever';
@@ -92,7 +93,44 @@ export async function chatWithEntities({
     }
   }
 
-  const { assembled } = await assembleContext(finalIds);
+  const { assembled: entityBlock } = await assembleContext(finalIds);
+
+  // 文件系統整合（T-023）：問句關鍵字命中嘅文件 + 引用咗上下文實體嘅文件
+  // → 文件內容（題目 + 範圍 + 關聯數據）一併組裝俾 AI 整合
+  let docBlock: string | null = null;
+  try {
+    const [keywordDocs, entityDocs] = await Promise.all([
+      searchDocuments(message, 3),
+      findDocumentsForEntities(finalIds, 3),
+    ]);
+    const docs = new Map<string, (typeof keywordDocs)[number]>();
+    for (const d of [...keywordDocs, ...entityDocs]) docs.set(d.id, d);
+    if (docs.size > 0) {
+      const blocks: string[] = [];
+      for (const doc of docs.values()) {
+        const contexts = await getDocumentEntityContexts(doc.id, 10);
+        const entityLines = contexts.map((c) => {
+          const name = c.fields.find((f) => f.name === '名稱')?.value ?? c.fields[0]?.value ?? '?';
+          return `- [${c.typeLabel}] ${name}`;
+        });
+        blocks.push(
+          [
+            `【文件】《${doc.title}》`,
+            doc.scope ? `範圍：${doc.scope}` : '',
+            entityLines.length > 0 ? `關聯數據：\n${entityLines.join('\n')}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        );
+      }
+      docBlock = blocks.join('\n\n');
+    }
+  } catch (error) {
+    // 文件檢索降級：唔影響實體上下文對話
+    console.warn('[ai/chat] 文件檢索失敗，降級忽略文件：', error);
+  }
+
+  const assembled = [entityBlock, docBlock].filter(Boolean).join('\n\n') || null;
 
   const resolved = resolveProvider('conversational');
   if (!resolved) {

@@ -3,6 +3,7 @@ import type { WriteAction } from '../constants';
 import { executeFieldValuesWrite } from '../field-values/write';
 import { executeEntityDelete } from '../entities/delete';
 import { executeSchemaWrite } from '../schema/write';
+import { executeDocumentWrite } from '../documents/write';
 import type { WriteExecutor } from './types';
 
 /**
@@ -35,5 +36,12 @@ registerExecutor(TABLE_ENTITY, 'DELETE', executeEntityDelete);
 for (const table of ['entity_types', 'field_definitions', 'field_relations'] as const) {
   for (const action of ['INSERT', 'UPDATE', 'DELETE'] as const) {
     registerExecutor(table, action, (tx, payload, ctx) => executeSchemaWrite(tx, payload, ctx, table, action));
+  }
+}
+
+// 文件系統（T-023）
+for (const table of ['documents', 'document_entities'] as const) {
+  for (const action of ['INSERT', 'UPDATE', 'DELETE'] as const) {
+    registerExecutor(table, action, (tx, payload, ctx) => executeDocumentWrite(tx, payload, ctx, table, action));
   }
 }

@@ -35,3 +35,5 @@ export const TABLE_ENTITY = 'entity';
 export const TABLE_ENTITY_TYPES = 'entity_types';
 export const TABLE_FIELD_DEFINITIONS = 'field_definitions';
 export const TABLE_FIELD_RELATIONS = 'field_relations';
+export const TABLE_DOCUMENTS = 'documents';
+export const TABLE_DOCUMENT_ENTITIES = 'document_entities';
