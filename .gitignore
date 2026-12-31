@@ -21,3 +21,6 @@ npm/letsencrypt/
 # misc
 *.tsbuildinfo
 .DS_Store
+
+# 資料處理 Harness：AI 自我學習用，只留本機，唔上 GitHub（用戶要求）
+docs/DATA_HARNESS.md

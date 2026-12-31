@@ -24,6 +24,7 @@
 | Docker/NPM/Redis/部署 | `docs/INFRA.md` |
 | 架构/选型疑问 | `docs/ARCHITECTURE.md` |
 | AI/LLM/embedding/对话 AI/ai_jobs/worker | `docs/AI.md`、`docs/SCHEMA.md`、`docs/CONVERSATION.md` |
+| 資料層任何改動 / AI 自我學習 | `docs/DATA_HARNESS.md`（資料處理總覽，L1+） |
 | 任何 task | `.claude/commands/harness.md` |
 
 ## 硬约束（不可违反，详见对应 L1 文档）
