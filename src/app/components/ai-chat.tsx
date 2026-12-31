@@ -33,8 +33,22 @@ export function AiChat() {
       if (!res.ok) {
         setError(`AI 暫時無法回應（${res.status}）。`);
       } else {
-        const data = (await res.json()) as { reply?: string };
-        setHistory((h) => [...h, { role: 'assistant', text: data.reply ?? '（冇回應）' }]);
+        const data = (await res.json()) as { kind?: string; reply?: string; ok?: boolean; entityTypeSlug?: string; writtenFields?: number; skippedFields?: Array<{ fieldSlug: string; reason: string }>; reason?: string };
+        if (data.kind === 'write') {
+          // 寫入結果（T-019）：顯示建立咗幾多實體/欄位 + 跳過項
+          const parts: string[] = [];
+          if (data.ok) {
+            parts.push(`已寫入「${data.entityTypeSlug ?? ''}」：${data.writtenFields ?? 0} 個欄位`);
+          } else {
+            parts.push(`寫入失敗：${data.reason ?? '未知原因'}`);
+          }
+          for (const s of data.skippedFields ?? []) {
+            parts.push(`· 跳過 ${s.fieldSlug}：${s.reason}`);
+          }
+          setHistory((h) => [...h, { role: 'assistant', text: parts.join('\n') }]);
+        } else {
+          setHistory((h) => [...h, { role: 'assistant', text: data.reply ?? '（冇回應）' }]);
+        }
       }
     } catch {
       setError('AI 暫時無法回應。');

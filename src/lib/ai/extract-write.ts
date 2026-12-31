@@ -8,10 +8,11 @@ import { AiProviderError } from './provider';
 import { resolveProvider } from './router';
 import { runExtractor } from './roles/extractor';
 
-// extractor 寫入管線（T-011，docs/AI.md）：
-//   用戶輸入 → runExtractor 結構化意圖 → 依 DB schema 驗證（實體類型存在、
-//   欄位屬於該類型、值經 validateValue 依 dataType 校驗）→ 每欄位一筆
-//   writeWithRecovery INSERT（actor_type='ai'，userId 繼承觸發用戶）。
+// extractor 寫入管線（T-011，docs/AI.md；T-019 加多實體）：
+//   用戶輸入 → runExtractor 結構化意圖（單實體 fieldValues 或 多實體 entities）
+//   → 依 DB schema 驗證（實體類型存在、欄位屬於該類型、值經 validateValue
+//     依 dataType 校驗）→ 每實體每欄位一筆 writeWithRecovery INSERT
+//     （actor_type='ai'，userId 繼承觸發用戶）。
 // 規則：
 //   - AI 唔可以直接寫表：全部經既有 withRecovery 鏈路
 //   - payload 存 AI 原始輸出嘅值（轉換/正規化喺執行器重放時重新執行）
@@ -19,6 +20,7 @@ import { runExtractor } from './roles/extractor';
 //   - 原始輸入全文 + AI 原始輸出由 ai_jobs（T-015）記錄
 
 export interface SkippedField {
+  entityIndex: number;
   fieldSlug: string;
   reason: string;
 }
@@ -28,8 +30,11 @@ export interface ExtractWriteResult {
   /** AI 冇識別到實體類型，或冇可寫欄位時 false（reason 說明） */
   reason?: string;
   entityTypeSlug?: string;
+  /** 第一個建立嘅實體（向後相容） */
   entityId?: string;
-  /** 成功寫入嘅欄位數 */
+  /** 建立嘅全部實體 id */
+  entityIds?: string[];
+  /** 成功寫入嘅欄位總數 */
   writtenFields?: number;
   skippedFields?: SkippedField[];
   logIds?: string[];
@@ -39,9 +44,14 @@ export interface ExtractWriteResult {
 
 const userTextSchema = z.string().min(1).max(20_000);
 
+interface ValidatedGroup {
+  writes: Array<{ fieldId: string; value: unknown }>;
+  skipped: SkippedField[];
+}
+
 /**
  * 用 extractor 將用戶輸入轉成已驗證嘅寫入意圖（唔執行寫入）。
- * 回傳 { entityTypeId, entityId, writes: [{fieldId, value}], skipped } | null。
+ * 回傳 { entityTypeId, groups: [{ writes, skipped }] } | null。
  */
 async function buildIntent(text: string) {
   const resolved = resolveProvider('extractor');
@@ -78,23 +88,46 @@ async function buildIntent(text: string) {
   });
   const bySlug = new Map(fields.map((f) => [f.slug, f]));
 
-  const writes: Array<{ fieldId: string; value: unknown }> = [];
-  const skipped: SkippedField[] = [];
-  for (const fv of intent.fieldValues) {
-    const def = bySlug.get(fv.fieldSlug);
+  // 每個 fieldSlug 只校驗一次（多實體共用結果）
+  const validationCache = new Map<string, { ok: boolean; reason?: string }>();
+  function checkField(fieldSlug: string, value: unknown): { ok: boolean; reason?: string } {
+    const cached = validationCache.get(fieldSlug);
+    if (cached) return cached;
+    const def = bySlug.get(fieldSlug);
+    let result: { ok: boolean; reason?: string };
     if (!def) {
-      skipped.push({ fieldSlug: fv.fieldSlug, reason: `欄位唔屬於 ${entityTypeSlug}` });
-      continue;
+      result = { ok: false, reason: `欄位唔屬於 ${entityTypeSlug}` };
+    } else {
+      try {
+        validateValue(def.dataType, def.config ?? null, value);
+        result = { ok: true };
+      } catch (error) {
+        const reason = error instanceof ValidationError ? `${error.code}: ${error.message}` : String(error);
+        result = { ok: false, reason };
+      }
     }
-    try {
-      validateValue(def.dataType, def.config ?? null, fv.value);
-      writes.push({ fieldId: def.id, value: fv.value });
-    } catch (error) {
-      const reason = error instanceof ValidationError ? `${error.code}: ${error.message}` : String(error);
-      skipped.push({ fieldSlug: fv.fieldSlug, reason });
-    }
+    validationCache.set(fieldSlug, result);
+    return result;
   }
-  return { intent, intentOutcome: 'ready' as const, entityTypeId: entityType.id, writes, skipped };
+
+  // entities 陣列（每個元素一個實體）
+  const rawGroups = intent.entities.map((e) => e.fieldValues);
+
+  const groups: ValidatedGroup[] = rawGroups.map((fieldValues, entityIndex) => {
+    const writes: Array<{ fieldId: string; value: unknown }> = [];
+    const skipped: SkippedField[] = [];
+    for (const fv of fieldValues) {
+      const check = checkField(fv.fieldSlug, fv.value);
+      if (check.ok) {
+        writes.push({ fieldId: bySlug.get(fv.fieldSlug)!.id, value: fv.value });
+      } else {
+        skipped.push({ entityIndex, fieldSlug: fv.fieldSlug, reason: check.reason ?? '未知原因' });
+      }
+    }
+    return { writes, skipped };
+  });
+
+  return { intent, intentOutcome: 'ready' as const, entityTypeId: entityType.id, groups };
 }
 
 /** 執行 extractor 寫入（完整管線）。userId 一律由調用方取自 session。 */
@@ -118,49 +151,60 @@ export async function extractAndWrite({
   if (built.intentOutcome === 'unknown-type') {
     return { ok: false, reason: 'UNKNOWN_ENTITY_TYPE', entityTypeSlug: rawIntent.entityTypeSlug ?? undefined, rawIntent };
   }
-  if (built.writes.length === 0) {
+  const allSkipped = built.groups.flatMap((g) => g.skipped);
+  if (built.groups.every((g) => g.writes.length === 0)) {
     return {
       ok: false,
       reason: 'NO_VALID_FIELDS',
       entityTypeSlug: rawIntent.entityTypeSlug ?? undefined,
-      skippedFields: built.skipped,
+      skippedFields: allSkipped,
       rawIntent,
     };
   }
 
-  // 新實體：每欄位一筆 INSERT（upsert 語意，重放收斂）
-  const entityId = crypto.randomUUID();
+  // 每個 group = 一個新實體；每欄位一筆 INSERT（upsert 語意，重放收斂）
+  const entityIds: string[] = [];
   const logIds: string[] = [];
-  for (const w of built.writes) {
-    const result = await writeWithRecovery({
-      tableName: TABLE_FIELD_VALUES,
-      action: 'INSERT',
-      payload: { entityId, entityTypeId: built.entityTypeId, fieldId: w.fieldId, value: w.value },
-      ctx: { userId, actorType: 'ai' },
-      execute: (tx, p, ctx) => executeFieldValuesWrite(tx, p, ctx, 'INSERT'),
-    });
-    logIds.push(result.logId);
-    if (!result.ok) {
-      // 中途失敗：已寫欄位保留（可經恢復日誌重放），回報唔完整
-      return {
-        ok: false,
-        reason: 'PARTIAL_WRITE_FAILED',
-        entityTypeSlug: rawIntent.entityTypeSlug ?? undefined,
-        entityId,
-        writtenFields: logIds.length - 1,
-        skippedFields: built.skipped,
-        logIds,
-        rawIntent,
-      };
+  let writtenFields = 0;
+
+  for (const group of built.groups) {
+    if (group.writes.length === 0) continue;
+    const entityId = crypto.randomUUID();
+    entityIds.push(entityId);
+    for (const w of group.writes) {
+      const result = await writeWithRecovery({
+        tableName: TABLE_FIELD_VALUES,
+        action: 'INSERT',
+        payload: { entityId, entityTypeId: built.entityTypeId, fieldId: w.fieldId, value: w.value },
+        ctx: { userId, actorType: 'ai' },
+        execute: (tx, p, ctx) => executeFieldValuesWrite(tx, p, ctx, 'INSERT'),
+      });
+      logIds.push(result.logId);
+      if (!result.ok) {
+        // 中途失敗：已寫欄位保留（可經恢復日誌重放），回報唔完整
+        return {
+          ok: false,
+          reason: 'PARTIAL_WRITE_FAILED',
+          entityTypeSlug: rawIntent.entityTypeSlug ?? undefined,
+          entityId: entityIds[0],
+          entityIds,
+          writtenFields,
+          skippedFields: allSkipped,
+          logIds,
+          rawIntent,
+        };
+      }
+      writtenFields += 1;
     }
   }
 
   return {
     ok: true,
     entityTypeSlug: rawIntent.entityTypeSlug ?? undefined,
-    entityId,
-    writtenFields: built.writes.length,
-    skippedFields: built.skipped,
+    entityId: entityIds[0],
+    entityIds,
+    writtenFields,
+    skippedFields: allSkipped,
     logIds,
     rawIntent,
   };
