@@ -24,3 +24,6 @@ npm/letsencrypt/
 
 # 資料處理 Harness：AI 自我學習用，只留本機，唔上 GitHub（用戶要求）
 docs/DATA_HARNESS.md
+
+# Next.js 自動生成嘅 AI 提示檔（next dev 生成，唔 commit）
+AGENTS.md
