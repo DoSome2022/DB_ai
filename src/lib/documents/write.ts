@@ -5,7 +5,7 @@ import type { Tx, WriteContext, WriteExecutionResult } from '../recovery/types';
 // 文件系統寫入執行器（T-023）：documents 與 document_entities。
 // payload 為指令原始輸入，轉換喺執行器執行（重放時重新執行）。
 
-export type DocumentTable = 'documents' | 'document_entities';
+export type DocumentTable = 'documents' | 'document_entities' | 'document_records';
 
 const documentPayload = z.object({
   title: z.string().min(1).max(200),
@@ -61,6 +61,28 @@ export async function executeDocumentWrite(
       },
     });
     return { recordId: row.id };
+  }
+
+  if (table === 'document_records') {
+    // 自由數據（T-026）：data = [{ key, value }]，Zod 校驗後存 Json
+    if (action === 'INSERT') {
+      const parsed = z
+        .object({
+          documentId: z.uuid(),
+          data: z.array(z.object({ key: z.string().min(1).max(100), value: z.string().max(5000) })).min(1).max(50),
+        })
+        .parse(payload);
+      const row = await tx.documentRecord.create({
+        data: { documentId: parsed.documentId, data: parsed.data as never, createdBy: ctx.userId },
+      });
+      return { recordId: row.id };
+    }
+    // DELETE：成筆記錄刪除
+    const { id } = z.object({ id: z.uuid() }).parse(payload);
+    const existing = await tx.documentRecord.findUnique({ where: { id } });
+    if (!existing) return {}; // 重放收斂
+    await tx.documentRecord.delete({ where: { id } });
+    return { recordId: id };
   }
 
   // document_entities

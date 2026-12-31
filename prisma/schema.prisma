@@ -45,7 +45,9 @@ model User {
   fieldValuesCreated      FieldValue[]      @relation("FieldValueCreatedBy")
   fieldValuesUpdated      FieldValue[]      @relation("FieldValueUpdatedBy")
   documentsCreated        Document[]        @relation("DocumentCreatedBy")
+  documentRecordsCreated  DocumentRecord[]  @relation("DocumentRecordCreatedBy")
   documentsUpdated        Document[]        @relation("DocumentUpdatedBy")
+  pendingCreationsCreated PendingCreation[] @relation("PendingCreationCreatedBy")
 
   @@map("users")
 }
@@ -293,6 +295,7 @@ model Document {
   updatedByUser User? @relation("DocumentUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   entities DocumentEntity[]
+  records  DocumentRecord[]
 
   @@map("documents")
 }
@@ -309,4 +312,39 @@ model DocumentEntity {
   @@unique([documentId, entityId])
   @@index([entityId])
   @@map("document_entities")
+}
+
+// 文件自由數據（T-026）：唔對應系統實體類型嘅任意「欄位：值」記錄
+// （文件層面自由建立數據——匯入文件嘅資料對系統可能係未知）
+model DocumentRecord {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  data       Json // [{ key, value }] 任意欄位值對
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  createdByUser User? @relation("DocumentRecordCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([documentId])
+  @@map("document_records")
+}
+
+// 待建項目草稿（T-027）：自由數據 key 喺 DB 冇對應類型時記草稿，
+// 文件建立完成後彈窗問用戶是否建立（人工確認後寫，docs/AI.md maintainer 精神）
+model PendingCreation {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String?  @map("document_id") @db.Uuid // 來源文件（可空）
+  kind       String   @default("entity_type") // entity_type（將來可擴展）
+  name       String // 要建立嘅類型名（原 key 原文）
+  value      String   @default("") // 樣本值（確認時一併建立實體）
+  status     String   @default("pending") // pending / confirmed / dismissed
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  createdByUser User? @relation("PendingCreationCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("pending_creations")
 }

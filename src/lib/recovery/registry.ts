@@ -39,8 +39,8 @@ for (const table of ['entity_types', 'field_definitions', 'field_relations'] as 
   }
 }
 
-// 文件系統（T-023）
-for (const table of ['documents', 'document_entities'] as const) {
+// 文件系統（T-023 / T-026）
+for (const table of ['documents', 'document_entities', 'document_records'] as const) {
   for (const action of ['INSERT', 'UPDATE', 'DELETE'] as const) {
     registerExecutor(table, action, (tx, payload, ctx) => executeDocumentWrite(tx, payload, ctx, table, action));
   }

@@ -5,6 +5,7 @@ import { assembleEntityList, type EntityContext } from './assemble';
 import { AiProviderError } from './provider';
 import { searchCandidateEntities } from './retrieve';
 import { findDocumentsForEntities, getDocumentEntityContexts, searchDocuments } from '../documents/read';
+import { listDocumentRecords } from '../documents/parse';
 import { resolveProvider } from './router';
 import { runConversational } from './roles/conversational';
 import { runRetriever } from './roles/retriever';
@@ -109,14 +110,17 @@ export async function chatWithEntities({
       const blocks: string[] = [];
       for (const doc of docs.values()) {
         const contexts = await getDocumentEntityContexts(doc.id, 10);
+        const records = await listDocumentRecords(doc.id, 10);
         const entityLines = contexts.map((c) => {
           const name = c.fields.find((f) => f.name === '名稱')?.value ?? c.fields[0]?.value ?? '?';
           return `- [${c.typeLabel}] ${name}`;
         });
+        const recordLines = records.flatMap((r) => r.data.map((p) => `- ${p.key}：${p.value}`));
         blocks.push(
           [
             `【文件】《${doc.title}》`,
             doc.scope ? `範圍：${doc.scope}` : '',
+            recordLines.length > 0 ? `自由數據：\n${recordLines.join('\n')}` : '',
             entityLines.length > 0 ? `關聯數據：\n${entityLines.join('\n')}` : '',
           ]
             .filter(Boolean)
