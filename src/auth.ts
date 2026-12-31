@@ -9,8 +9,9 @@ import { verifyPassword } from './lib/password';
  * 無狀態認證（docs/AUTH.md 硬約束）：
  * - JWT 策略，不建 sessions 表；JWT 只存 Cookie（auth_token），
  *   禁止進響應體或 localStorage
- * - maxAge 900s：角色變更後舊 JWT 於 ≤15 分鐘內失效；
- *   updateAge 設為 86400（大於 maxAge）→ 活動期間不延長 exp，保證絕對 15 分鐘失效
+ * - 滑動式 8 小時（2026-12-31 由絕對 15 分鐘調整，見 docs/DEBUG_LOG.md）：
+ *   maxAge 8h；每次活動續 updateAge 1h，上限 8h
+ * - 角色變更後舊 JWT 於 ≤1 小時內失效（updateAge 視窗）
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   // 無 sessions 表（T-004 已移除）：PrismaAdapter 的 session 方法在 JWT 策略下
@@ -18,8 +19,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma as unknown as Parameters<typeof PrismaAdapter>[0]) as Adapter,
   session: {
     strategy: 'jwt',
-    maxAge: 15 * 60,
-    updateAge: 24 * 60 * 60,
+    maxAge: 8 * 60 * 60, // 8 小時上限
+    updateAge: 60 * 60, // 每次活動續 1 小時（滑動式）
   },
   // Cookie 名 auth_token（AUTH.md 硬約束），屬性完整
   cookies: {

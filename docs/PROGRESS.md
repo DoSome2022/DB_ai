@@ -16,6 +16,10 @@
 | 全站 UI 換裝 | ✅ 已完成 | 2026-12-28 | 2026-12-28 | 星海 1 Protoss 藍金主題：globals.css 設計系統 + 12 UI 檔 + 字體 + favicon（T-009） |
 
 ## 最近更新
+- 2026-12-31：T-023 完成——文件系統：為主題立題目+範圍、歸納實體數據（document_entities，entity_id 字串應用層一致）；/doc 指令族（list/new/scope/add/view/remove）；AI 對話整合：問句關鍵字命中或引用上下文實體嘅文件會組裝入 conversational 上下文（題目+範圍+關聯數據）；AI 識講文件範圍、冇細節時明言
+- 2026-12-31：T-022 完成——類型分組：entity_types 加 parent_type_id 自引用（SET NULL）；/create 支持三 token（父類型 名 slug）；新 /move 指令（移動到分組下 / 移回頂層 / 防自移）；/all 階層縮排顯示；已建立「加菲沙共和國」（kafesha）分組並掛入 食物/歷史/人物/節日
+- 2026-12-31：T-021 完成——/slug 指令：改數據類型 slug 或欄位 slug（type.field 語法），行 schema 恢復路徑；執行器 UPDATE 支持 slug；格式驗證（小寫英數-）+ 撞名 P2002 友好提示；實測全通過
+- 2026-12-31：T-020 完成——聊天指令系統：/all（總覽，每類型實體名列表，完全唔經 AI）、/create <名> [slug]（建立類型 + 自動必填 name 欄位，行恢復路徑）、/add [類型] <數據>（已知類型名/slug 強制指定，否則 extractor 自動判斷）；清理 15 個重複水果測試實體；前端 422 顯示結構化原因；實測三指令全通
 - 2026-12-31：T-019 完成——聊天寫入：/api/ai/chat 偵測寫入意圖（確定性 regex）→ extractor 管線（withRecovery、actor=ai）；extractor 輸出 schema 強制 entities 陣列（Ollama format 結構約束，解決「水果 橙，西瓜」被塞成單 entity 覆寫嘅問題，兩個水果各自建立實體）；水果實體類型經 schema 恢復路徑建立；前端顯示寫入結果同跳過項
 - 2026-12-31：T-018 完成——RAG 修復：實體類型名/slug 命中（「customer 有咩」→ 全類型候選，term 反向包含 JS 判斷）+ 列表意圖直接回全部候選（唔經 AI 揀，retriever 對列表問句會誤判為空）+ conversational 措辭修正（「搵唔到相關資料」≠「平台冇資料」）；實測：問 customer 列出 7 實體、find 型問句不受影響
 - 2026-12-30：T-017 完成——RAG 串聯：AI 助手問句自動走檢索（chatWithEntities 無顯式 entityIds 時：CJK 二元組拆詞候選搜尋 → retriever 揀實體 → assemble 組裝 → conversational 回答；檢索失敗降級唔影響對話）；本機 Ollama 實測：問名/問分自動命中實體答啱、無相關實體明言無資料（防幻覺保持）

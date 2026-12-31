@@ -15,6 +15,10 @@
 - [x] T-004 Schema 對齊新文檔：`json` data_type + `value_json`、移除 sessions 表、`user_id` FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
 - [x] T-007 Docker/NPM 主體：四容器 compose（proxy/internal 雙網路）、standalone Dockerfile（node:22-alpine 非 root + migrate 一次性服務）、安全響應頭、/api/health（Postgres/Redis 即時狀態，Redis 停機降級 200、Postgres 停機 503）、NPM 卷持久化；開發機埠 8081/8444（80 被他專案佔用）
 - [x] T-005 用户系统：Auth.js v5（JWT、Cookie `auth_token`、TTL 15 分鐘、登入失敗不區分原因）、bcryptjs 哈希、requireRole 守衛、POST /api/field-values（401/403/200 全鏈路）、/login 頁、seed 首個 admin（環境變數）；HTTP 冒煙測試 12/12
+- [x] T-023 文件系統：documents/document_entities 表（migration、Cascade 關聯清）、執行器+registry 全走寫入恢復；/doc 指令（list/new/scope/add/view/remove，「|」分隔語法）；AI 對話整合（問句關鍵字命中文件 + 引用上下文實體嘅文件 → 題目+範圍+關聯數據組裝入上下文）；conversational prompt 教識講文件範圍；實測：建文件/歸納數據/AI 讀文件答啱、冇細節時明言範圍
+- [x] T-022 類型分組：entity_types parentTypeId 自引用（SET NULL、migration + 手寫補 index）、/create 三 token（父類型+名+slug）建子類型、/move（移動/移回頂層/防自移）、/all 階層縮排顯示（一查無 N+1）；建立加菲沙共和國分組（kafesha）並掛入食物/歷史/人物/節日；實測全通過
+- [x] T-021 /slug 指令：改類型 slug（/slug 書籍 books）或欄位 slug（/slug 書籍.名稱 title），行恢復路徑（beforeSnapshot）；schema 執行器 entity_types/field_definitions UPDATE 支持 slug；新 slug 格式驗證 + P2002 友好提示；實測：改名/還原/真撞名/壞格式全通過
+- [x] T-020 聊天指令：/all（全數據總覽/可指定類型）、/create（建立類型 + 自動 name 欄位，行 schema 恢復路徑）、/add（第一 token 係已知類型名/slug 就強制指定，否則 AI 自動判斷；extractAndWrite 加 entityTypeSlug 強制參數）；清理 15 個重複水果測試實體（經正規刪除路徑）；Ollama 實測三指令全通
 - [x] T-019 聊天寫入：/api/ai/chat 寫入意圖路由（regex 偵測「幫加入/新增/建立」→ extractAndWrite withRecovery actor=ai）；extractor 輸出強制 entities 陣列（format 結構約束防 AI 塞 flat fieldValues，多實體各建一 entity）；水果實體類型經恢復路徑建立；ai-chat.tsx 顯示寫入結果/跳過項；Ollama 實測「水果 橙，西瓜」建 2 實體
 - [x] T-018 RAG 修復：搜尋覆蓋實體類型名/slug（term 反向包含、類型命中全量候選）、列表意圖直接過候選唔經 AI 揀（retriever 對列表問句會誤判空）、conversational 措辭（搵唔到 ≠ 平台冇資料）；Ollama 實測：問 customer 列出 7 個實體、問補習社照樣揀啱
 - [x] T-017 RAG 串聯：chatWithEntities 自動檢索（無顯式 entityIds → 關鍵字候選 → retriever 揀 → assemble → 回答；檢索失敗降級當無資料）+ searchCandidateEntities CJK 二元組拆詞（成句問句可命中，無 jieba 依賴）；Ollama 實測：問名/問分自動搵到實體答啱、無相關明言冇

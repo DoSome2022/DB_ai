@@ -82,3 +82,9 @@
 - **解决**：catch 內用 next-auth 導出嘅 AuthError 判斷——只有 AuthError（CredentialsSignin 等真實失敗）先 redirect ?error=1；其餘（NEXT_REDIRECT）rethrow 俾 Next 執行
 - **验证**：npm run typecheck 0 錯；UI 登入成功進入首頁
 - **教训**：Auth.js v5 server signIn 嘅 redirect 係控制流一部分，catch 必須 rethrow 非 AuthError（官方 pattern：`if (error instanceof AuthError) ... throw error`）；API 層測試通過不代表 UI server action 流程正常
+
+## 2026-12-31 — 登入 TTL 由絕對 15 分鐘改滑動式 8 小時
+- **原因**：單人使用下 15 分鐘絕對過期頻繁登出，權限變更即時性保證意義不大
+- **改動**：auth.ts session.maxAge 900→28800、updateAge 86400→3600（每次活動續 1 小時、上限 8 小時）；docs/AUTH.md 同步
+- **取捨**：角色變更最遲 1 小時內生效（updateAge 視窗）；已登入嘅舊 token 仍按舊 TTL 過期，重登後生效
+- **驗證**：typecheck 0 錯
