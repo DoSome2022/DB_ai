@@ -1,4 +1,5 @@
 import { prisma } from '../db';
+import type { Prisma } from '../../generated/prisma/client';
 import { AiProviderError } from './provider';
 import { resolveProvider } from './router';
 import { runRetriever } from './roles/retriever';
@@ -39,21 +40,47 @@ function cjkTerms(text: string): string[] {
   return [...terms].slice(0, MAX_SEARCH_TERMS);
 }
 
+export interface CandidateSearch {
+  candidates: RetrieveCandidate[];
+  /** 查詢命中實體類型名/slug（列表意圖）：呢種情況應該直接過全部候選，唔使 AI 揀 */
+  typeMatched: boolean;
+}
+
 /** 關鍵字 + JSONB 檢索：value_text 不分大小寫包含 + value_json 字串包含 */
 export async function searchCandidateEntities(
   keyword: string,
   limit: number = MAX_CANDIDATES,
-): Promise<RetrieveCandidate[]> {
+): Promise<CandidateSearch> {
   // 成句關鍵字 + CJK 二元組一齊 OR（任一命中即入候選）
   const terms = [keyword, ...cjkTerms(keyword)];
-  const rows = await prisma.fieldValue.findMany({
-    where: {
-      OR: terms.flatMap((term) => [
-        { valueText: { contains: term, mode: 'insensitive' } },
+
+  // 實體類型名/slug 命中（「customer 有咩」）→ 成個類型嘅實體都入候選
+  // 反向包含（term 包含 name/slug）冇得用 Prisma contains 直接做，類型數量少，JS 判斷
+  const allTypes = await prisma.entityType.findMany({ select: { id: true, name: true, slug: true } });
+  const typeIds = allTypes
+    .filter((t) =>
+      terms.some(
+        (term) =>
+          term.toLowerCase().includes(t.name.toLowerCase()) ||
+          term.toLowerCase().includes(t.slug.toLowerCase()),
+      ),
+    )
+    .map((t) => t.id);
+
+  const where: Prisma.FieldValueWhereInput = {
+    OR: [
+      ...(typeIds.length > 0
+        ? typeIds.map((typeId) => ({ entityTypeId: typeId }))
+        : []),
+      ...terms.flatMap((term) => [
+        { valueText: { contains: term, mode: 'insensitive' as const } },
         // JSONB 文字化搜尋（string_contains：巢狀值字串包含）
         { valueJson: { string_contains: term } },
       ]),
-    },
+    ],
+  };
+  const rows = await prisma.fieldValue.findMany({
+    where,
     select: { entityId: true, valueText: true },
     orderBy: { updatedAt: 'desc' },
     take: limit * 3, // 初步命中可能多行同實體，之後去重截斷
@@ -76,10 +103,13 @@ export async function searchCandidateEntities(
   });
   const nameMap = new Map(nameRows.map((r) => [r.entityId, r.valueText ?? '']));
 
-  return matchedIds.slice(0, limit).map((id) => ({
-    id,
-    label: nameMap.get(id) || firstText.get(id) || id.slice(0, 8),
-  }));
+  return {
+    candidates: matchedIds.slice(0, limit).map((id) => ({
+      id,
+      label: nameMap.get(id) || firstText.get(id) || id.slice(0, 8),
+    })),
+    typeMatched: typeIds.length > 0,
+  };
 }
 
 /** 完整檢索：候選搜尋 → AI 挑選（冇候選直接空結果，唔 call AI） */
@@ -93,9 +123,14 @@ export async function retrieveEntities({
     return { entityIds: [], confidence: 0, candidates: [] };
   }
 
-  const candidates = await searchCandidateEntities(keyword);
+  const search = await searchCandidateEntities(keyword);
+  const candidates = search.candidates;
   if (candidates.length === 0) {
     return { entityIds: [], confidence: 0, candidates: [] };
+  }
+  // 類型名命中 = 列表意圖：直接回全部候選（AI 揀列表問句會誤判為空）
+  if (search.typeMatched) {
+    return { entityIds: candidates.map((c) => c.id), confidence: 1, candidates, provider: 'search' };
   }
 
   const resolved = resolveProvider('retriever');

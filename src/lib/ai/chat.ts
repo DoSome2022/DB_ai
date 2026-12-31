@@ -71,13 +71,19 @@ export async function chatWithEntities({
   let autoRetrieved = false;
   if (finalIds.length === 0) {
     try {
-      const candidates = await searchCandidateEntities(message, 10);
-      if (candidates.length > 0) {
-        const retriever = resolveProvider('retriever');
-        if (retriever) {
-          const picked = await runRetriever(retriever.provider, { query: message, candidates });
-          finalIds = picked.entityIds;
+      const search = await searchCandidateEntities(message, 10);
+      if (search.candidates.length > 0) {
+        if (search.typeMatched) {
+          // 類型名命中 = 列表意圖：直接過全部候選（AI 揀列表問句會誤判為空）
+          finalIds = search.candidates.map((c) => c.id);
           autoRetrieved = true;
+        } else {
+          const retriever = resolveProvider('retriever');
+          if (retriever) {
+            const picked = await runRetriever(retriever.provider, { query: message, candidates: search.candidates });
+            finalIds = picked.entityIds;
+            autoRetrieved = true;
+          }
         }
       }
     } catch (error) {
