@@ -45,7 +45,7 @@ export interface ExtractWriteResult {
 const userTextSchema = z.string().min(1).max(20_000);
 
 interface ValidatedGroup {
-  writes: Array<{ fieldId: string; value: unknown }>;
+  writes: Array<{ fieldId: string; slug: string; value: unknown }>;
   skipped: SkippedField[];
 }
 
@@ -114,12 +114,12 @@ async function buildIntent(text: string, forcedTypeSlug?: string) {
   const rawGroups = intent.entities.map((e) => e.fieldValues);
 
   const groups: ValidatedGroup[] = rawGroups.map((fieldValues, entityIndex) => {
-    const writes: Array<{ fieldId: string; value: unknown }> = [];
+    const writes: Array<{ fieldId: string; slug: string; value: unknown }> = [];
     const skipped: SkippedField[] = [];
     for (const fv of fieldValues) {
       const check = checkField(fv.fieldSlug, fv.value);
       if (check.ok) {
-        writes.push({ fieldId: bySlug.get(fv.fieldSlug)!.id, value: fv.value });
+        writes.push({ fieldId: bySlug.get(fv.fieldSlug)!.id, slug: fv.fieldSlug, value: fv.value });
       } else {
         skipped.push({ entityIndex, fieldSlug: fv.fieldSlug, reason: check.reason ?? '未知原因' });
       }
@@ -165,13 +165,34 @@ export async function extractAndWrite({
     };
   }
 
+  // 同類型同名去重（T-028）：一次過攞該類型現有 name 值，組內 name 命中 → 整組跳過
+  // （同名唔同類型唔受影響——只查 built.entityTypeId）
+  const existingNames = new Set<string>();
+  const nameRows = await prisma.fieldValue.findMany({
+    where: { entityTypeId: built.entityTypeId, field: { slug: 'name' } },
+    select: { valueText: true },
+  });
+  for (const r of nameRows) {
+    if (r.valueText !== null) existingNames.add(r.valueText);
+  }
+
   // 每個 group = 一個新實體；每欄位一筆 INSERT（upsert 語意，重放收斂）
   const entityIds: string[] = [];
   const logIds: string[] = [];
   let writtenFields = 0;
 
-  for (const group of built.groups) {
+  for (const [groupIndex, group] of built.groups.entries()) {
     if (group.writes.length === 0) continue;
+    // 去重：呢組有 name 值，且同類型已存在 → 跳過（記入 skipped 回報）
+    const nameWrite = group.writes.find((w) => w.slug === 'name');
+    if (nameWrite && typeof nameWrite.value === 'string' && existingNames.has(nameWrite.value)) {
+      allSkipped.push({
+        entityIndex: groupIndex,
+        fieldSlug: 'name',
+        reason: `同類型已有同名數據「${nameWrite.value}」，唔重複加入`,
+      });
+      continue;
+    }
     const entityId = crypto.randomUUID();
     entityIds.push(entityId);
     for (const w of group.writes) {

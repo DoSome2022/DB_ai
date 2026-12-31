@@ -185,6 +185,9 @@ async function handleAdd(rest: string, userId: string): Promise<CommandResult> {
     (result.skippedFields ?? []).length > 0
       ? `\n跳過：${result.skippedFields!.map((s) => `${s.fieldSlug}（${s.reason}）`).join('、')}`
       : '';
+  if ((result.entityIds?.length ?? 0) === 0) {
+    return { handled: true, kind: 'command', text: `冇新加入（${result.skippedFields?.length ?? 0} 項已存在）${skipped}` };
+  }
   return {
     handled: true,
     kind: 'command',

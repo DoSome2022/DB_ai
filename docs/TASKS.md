@@ -15,6 +15,7 @@
 - [x] T-004 Schema 對齊新文檔：`json` data_type + `value_json`、移除 sessions 表、`user_id` FK（SET NULL）、索引宣告回 schema 防漂移；冒煙測試 35/35
 - [x] T-007 Docker/NPM 主體：四容器 compose（proxy/internal 雙網路）、standalone Dockerfile（node:22-alpine 非 root + migrate 一次性服務）、安全響應頭、/api/health（Postgres/Redis 即時狀態，Redis 停機降級 200、Postgres 停機 503）、NPM 卷持久化；開發機埠 8081/8444（80 被他專案佔用）
 - [x] T-005 用户系统：Auth.js v5（JWT、Cookie `auth_token`、TTL 15 分鐘、登入失敗不區分原因）、bcryptjs 哈希、requireRole 守衛、POST /api/field-values（401/403/200 全鏈路）、/login 頁、seed 首個 admin（環境變數）；HTTP 冒煙測試 12/12
+- [x] T-028 同類型同名去重：extractAndWrite 寫入前一查攞該類型現有 name 值，組內 name 命中→整組跳過並回報「同類型已有同名數據」；同名唔同類型不受影響；/add 全重複時訊息「冇新加入」；實測：首加建、重複跳、異類型加、指令路徑一致
 - [x] T-027 草稿確認流程：pending_creations 表（status pending/confirmed/dismissed、同名去重）；addFreeDataToDocument 檢查 key 對應類型（名/slug 全等）→ 冇就記草稿；前端 PendingPanel 彈窗（詳細列出項目 + 勾選 + 建立選中/全部略過）+ /api/ai/pending-creations（list/confirm/dismiss）；確認後建類型+name 欄位+樣本值實體（全行恢復路徑）；實測：國家已有唔入草稿、人名確認建立+實體、職位略過
 - [x] T-026 文件自由數據：document_records 表（Json [{key,value}]、Cascade）、AI 解析自由欄位值（parse.ts，Zod 契約、值內。／．視為值一部分）、自然語言「文件 X 加入 欄位：值…」路由 + /doc data 指令、/doc view 同詳情頁顯示、AI 對話整合；實測用戶原句解析出 名字/國家/年紀 三對 + AI 答啱
 - [x] T-025 自然語言文件建立：chat route 加 DOC_CREATE_INTENT（先於寫入意圖）→ extractDocTitle（「建立文件 X」/「建立一份叫X的文件」兩種句式）→ createDocument；清理誤建「沙菲治」實體、補建《沙菲治》文件
