@@ -10,3 +10,4 @@
 | 2026-12-28 20:10 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, harness.md（UI task 無對應 L1，按 harness 通用規則） | T-009 全站 UI 換裝（星海 1 Protoss 風格） |
 | 2026-12-29 11:30 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, AI.md（L1）、SCHEMA.md ai_jobs 段、CONVERSATION.md、RECOVERY_LOG.md、harness.md | T-010 AI provider 抽象 + role 接口 |
 | 2026-12-30 09:40 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, AI.md（L1）、SCHEMA.md、harness.md | T-017 RAG 串聯（chat 自動檢索） |
+| 2026-12-31 10:20 | CLAUDE.md, PROGRESS, TASKS, READING_STATE, AI.md（L1）、harness.md | T-018 RAG 修復（類型名命中 + 措辭） |

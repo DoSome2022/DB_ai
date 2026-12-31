@@ -16,6 +16,8 @@
 | 全站 UI 換裝 | ✅ 已完成 | 2026-12-28 | 2026-12-28 | 星海 1 Protoss 藍金主題：globals.css 設計系統 + 12 UI 檔 + 字體 + favicon（T-009） |
 
 ## 最近更新
+- 2026-12-31：T-019 完成——聊天寫入：/api/ai/chat 偵測寫入意圖（確定性 regex）→ extractor 管線（withRecovery、actor=ai）；extractor 輸出 schema 強制 entities 陣列（Ollama format 結構約束，解決「水果 橙，西瓜」被塞成單 entity 覆寫嘅問題，兩個水果各自建立實體）；水果實體類型經 schema 恢復路徑建立；前端顯示寫入結果同跳過項
+- 2026-12-31：T-018 完成——RAG 修復：實體類型名/slug 命中（「customer 有咩」→ 全類型候選，term 反向包含 JS 判斷）+ 列表意圖直接回全部候選（唔經 AI 揀，retriever 對列表問句會誤判為空）+ conversational 措辭修正（「搵唔到相關資料」≠「平台冇資料」）；實測：問 customer 列出 7 實體、find 型問句不受影響
 - 2026-12-30：T-017 完成——RAG 串聯：AI 助手問句自動走檢索（chatWithEntities 無顯式 entityIds 時：CJK 二元組拆詞候選搜尋 → retriever 揀實體 → assemble 組裝 → conversational 回答；檢索失敗降級唔影響對話）；本機 Ollama 實測：問名/問分自動命中實體答啱、無相關實體明言無資料（防幻覺保持）
 - 2026-12-29：T-016 完成——AI UI 接線：首頁「AI 助手」對話面板（conversational 管線，對話歷史只存 session state 符合無狀態硬約束）、admin「AI 維護建議」面板（maintainer 管線，建議只讀）；兩塊都係 client component + 星海風格（ai-chat/ai-suggestions class）
 - 2026-12-29：T-015 完成——AI 隊列閉環：ai_jobs 表（冪等鍵唯一 + 狀態機 + partial index 掃描路徑）、submitAiJob（sha256 輸入指紋、Redis 快取命中直返、P2002 競態兜底）、processPendingJobs（raw SQL FOR UPDATE SKIP LOCKED 搶 pending/failed、retry<3、成功結果寫回 Redis best-effort）、三條 API（提交/狀態輪詢本人或 admin/worker 消費 admin）、worker.ts 統一派發 4 條 role 完整管線；實測：提交→重複提交同 job→消費 succeeded→第三次快取命中→ai_jobs 只有 1 行（冪等生效）。**AI 線 T-010~T-015 全部完成**
