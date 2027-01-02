@@ -5,6 +5,7 @@ import {
   verifySignature,
   verifyWebhookToken,
 } from '../../../../lib/wa-webhook';
+import { handleInboundMessage } from '../../../../lib/wa-pipeline';
 
 // WhatsApp Cloud API Webhook（T-031）：
 //   GET  — Meta 驗證：hub.mode=subscribe + hub.verify_token + echo hub.challenge
@@ -42,6 +43,10 @@ export async function POST(req: Request) {
 
   const messages = parseInboundMessages(payload);
   const stored = await storeInboundMessages(messages);
+  // 管線異步執行（fire-and-forget）：立即 200 ack，AI 慢唔會觸發 Meta 重試
+  for (const msg of messages) {
+    void handleInboundMessage(msg).catch((err) => console.error('[wa-webhook] 管線處理失敗：', err));
+  }
   // 200 ack（Meta 重試語意：2xx 即止）
   return NextResponse.json({ ok: true, stored }, { status: 200 });
 }
