@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { PROMPTS } from './prompts';
 
 // 保密性（T-037，docs/AI.md 保密性章節）：
 //   入口側（送收費 AI 前）：PII 遮罩（規則優先 + 本地 Ollama 補漏）→
@@ -76,8 +77,7 @@ export async function maskPiiWithAi(text: string): Promise<{ masked: string; fou
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         model,
-        prompt:
-          '搵出下面文字殘餘嘅個人資料（電話/email/證件/地址/全名），輸出 JSON {pii:[{text,kind}]}；冇就空陣列。\n\n' + text,
+        prompt: PROMPTS.piiFinder + '\n\n' + text,
         stream: false,
         format: schema.toJSONSchema(),
       }),

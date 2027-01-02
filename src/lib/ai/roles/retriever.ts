@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AiProvider } from '../provider';
+import { PROMPTS } from '../prompts';
 
 // retriever：消化訊息 → 喺候選實體中搵對應 entity_id（只讀，docs/AI.md）。
 // 候選由既有讀取邏輯（關鍵字/JSONB 檢索）提供，AI 只做挑選——
@@ -21,20 +22,14 @@ export const retrieverOutputSchema = z.object({
 export type RetrieverInput = z.infer<typeof retrieverInputSchema>;
 export type RetrieverOutput = z.infer<typeof retrieverOutputSchema>;
 
-const SYSTEM_PROMPT = [
-  '你係實體檢索器。',
-  '你會收到一句查詢同一批候選實體（id + 描述）。',
-  '只可以揀候選入面嘅 id，唔可以自己生成 id。',
-  '只輸出 JSON：entityIds（相關候選嘅 id 陣列，可空）、confidence（0-1）。',
-  '冇明顯相關就回空陣列，唔好亂揀。',
-].join('');
+
 
 export async function runRetriever(
   provider: AiProvider,
   input: RetrieverInput,
 ): Promise<RetrieverOutput> {
   const result = await provider.generate({
-    system: SYSTEM_PROMPT,
+    system: PROMPTS.retriever,
     prompt: JSON.stringify(input),
     schema: retrieverOutputSchema,
     options: { temperature: 0 },

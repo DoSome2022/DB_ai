@@ -60,7 +60,7 @@ export async function handleInboundMessage(msg: InboundMessage): Promise<void> {
     if (isSixDigitCode(trimmed)) {
       const result = await verifyWaBinding(sender, trimmed);
       if (result.ok) {
-        await sendWaMessage(sender, '✅ 驗證成功！AI 助手已啟用，有咩可以幫到你？');
+        await sendWaMessage(sender, '✅ 驗證成功！AI 助手已啟用，有咩可以幫到你？\n（合規告知：AI 處理你嘅訊息同媒體前，視為你同意平台嘅處理方式；本地模型資料唔離開伺服器，收費 AI 只接收脫敏後內容。）');
       } else if (result.reason === 'CODE_EXPIRED') {
         await sendWaMessage(sender, '驗證碼已過期，請重新申請（發「<暗語> <email>」）。');
       } else if (result.reason === 'TOO_MANY_ATTEMPTS') {

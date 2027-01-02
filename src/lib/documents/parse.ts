@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '../db';
 import { AiProviderError } from '../ai/provider';
+import { PROMPTS } from '../ai/prompts';
 import { resolveProvider } from '../ai/router';
 import { writeWithRecovery } from '../recovery/intent';
 import { executeDocumentWrite } from './write';
@@ -14,13 +15,7 @@ const freeDataSchema = z.array(
   z.object({ key: z.string().min(1).max(100), value: z.string().max(5000) }),
 ).min(1).max(50);
 
-const SYSTEM_PROMPT = [
-  '你係自由數據解析器。',
-  '用戶訊息包含一組「欄位：值」對（分隔符可能係 ： : 、 空格 或換行）。',
-  '輸出 JSON 陣列 [{ key, value }]，key 係欄位名、value 係值原文。',
-  '「沙菲治。紀夏爾」呢類值入面嘅。／．視為值嘅一部分（例如人名）。',
-  '唔好臆測訊息冇提及嘅欄位；空值/冇值嘅欄位唔好輸出。',
-].join('');
+
 
 /** AI 解析自由欄位值對（本地 provider；失敗拋 AiProviderError） */
 export async function parseFreeData(text: string): Promise<Array<{ key: string; value: string }>> {
@@ -29,7 +24,7 @@ export async function parseFreeData(text: string): Promise<Array<{ key: string; 
     throw new AiProviderError('無可用本地 AI provider', 'free-data');
   }
   const result = await resolved.provider.generate({
-    system: SYSTEM_PROMPT,
+    system: PROMPTS.freeData,
     prompt: text,
     schema: freeDataSchema,
     options: { temperature: 0.1 },

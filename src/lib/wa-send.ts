@@ -1,4 +1,5 @@
 import { insertMessage, listMessages } from './mongo';
+import { recordEvent } from './observability';
 
 // WhatsApp 回覆發送（T-032/T-034）：
 //   生產 → Cloud API（graph.facebook.com /messages，WHATSAPP_TOKEN）；
@@ -67,6 +68,7 @@ export async function sendWaMessage(
       sent = res.ok;
       if (!res.ok) {
         console.error('[wa-send] Cloud API 發送失敗：', res.status, (await res.text().catch(() => '')).slice(0, 300));
+        recordEvent('wa.send_failed', { waSenderId, status: res.status });
       }
     } catch (err) {
       console.error('[wa-send] Cloud API 連線失敗：', err);

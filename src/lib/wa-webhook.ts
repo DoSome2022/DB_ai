@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { insertMessage } from './mongo';
+import { recordEvent } from './observability';
 
 // WhatsApp Cloud API Webhook（T-031，docs/WHATSAPP.md）：
 //   - GET：Meta 驗證（hub.mode/hub.verify_token/hub.challenge）

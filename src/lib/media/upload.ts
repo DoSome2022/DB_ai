@@ -3,6 +3,7 @@ import { executeMediaAssetWrite } from './write';
 import { writeWithRecovery } from '../recovery/intent';
 import { TABLE_MEDIA_ASSETS } from '../constants';
 import { recordAudit } from '../audit';
+import { recordEvent } from '../observability';
 
 // 媒體上傳管線（T-035，docs/MEDIA.md）：
 //   三層審查（副檔名白名單 → 魔術字節 → 大小限制）→ 先 OSS 後 DB + 補償：
@@ -95,6 +96,7 @@ export async function uploadMedia(input: {
   } catch (err) {
     // OSS 失敗 → 唔記 DB 意圖（MEDIA.md 步驟 6）
     console.error('[media] OSS 上傳失敗：', err);
+    recordEvent('media.oss_failed', { fileName: input.fileName });
     return { ok: false, reason: 'OSS_FAILED' };
   }
 

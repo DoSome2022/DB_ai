@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getMongo } from '../mongo';
+import { PROMPTS } from '../ai/prompts';
 
 // 媒體識別（T-036，docs/MEDIA.md）：
 //   圖片：OCR + 描述（本地 Ollama vision，OLLAMA_VISION_MODEL）
@@ -13,11 +14,7 @@ const visionOutputSchema = z.object({
   ocrText: z.string().max(5000).default(''),
 });
 
-const VISION_PROMPT = [
-  '睇呢張圖片，輸出 JSON：',
-  '- description：圖片內容簡短描述（繁體中文）',
-  '- ocrText：圖片入面所有文字（逐字抄錄；冇字就空字串）',
-].join('\n');
+
 
 export interface RecognitionResult {
   description: string;
@@ -39,7 +36,7 @@ export async function recognizeImage(objectKey: string, buffer: Buffer): Promise
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         model,
-        prompt: VISION_PROMPT,
+        prompt: PROMPTS.vision,
         images: [buffer.toString('base64')],
         stream: false,
         format: visionOutputSchema.toJSONSchema(),

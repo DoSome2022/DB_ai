@@ -8,6 +8,7 @@ import { processAiJob } from './worker';
 import { getCachedResult, setCachedResult } from './redis-cache';
 import { checkAiQuota, estimateTokens, recordAiUsage } from './usage';
 import { resolveProvider } from './router';
+import { recordEvent } from '../observability';
 
 // ai_jobs 隊列（T-015，docs/AI.md 即時性設計 + SCHEMA.md 第 8 節）：
 //   相同輸入 → Redis 結果快取命中直接返回；
@@ -219,6 +220,7 @@ export async function processPendingJobs(limit = 5): Promise<{
       });
       failed += 1;
       details.push({ id: job.id, status: 'failed', errorCode: code });
+      recordEvent('queue.consume_failed', { jobId: job.id, role: job.role, code });
     }
   }
 
