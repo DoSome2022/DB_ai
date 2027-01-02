@@ -48,6 +48,7 @@ model User {
   documentRecordsCreated  DocumentRecord[]  @relation("DocumentRecordCreatedBy")
   documentsUpdated        Document[]        @relation("DocumentUpdatedBy")
   pendingCreationsCreated PendingCreation[] @relation("PendingCreationCreatedBy")
+  waBindings            WaBinding[]        @relation("WaBindingUser")
 
   @@map("users")
 }
@@ -347,4 +348,24 @@ model PendingCreation {
 
   @@index([status])
   @@map("pending_creations")
+}
+
+// WhatsApp 綁定（T-030，docs/WHATSAPP.md 會所式入場）：
+// 用戶向商用號發「暗語 + 帳號」→ SMS 驗證碼 → 核對成功建映射 → 啟用 AI
+model WaBinding {
+  id                   String    @id @default(uuid()) @db.Uuid
+  waSenderId           String    @unique @map("wa_sender_id") // 發送者（電話/BSUID）
+  userId               String?   @map("user_id") @db.Uuid
+  status               String    @default("pending") @map("status") // pending / verified
+  verificationCodeHash String?   @map("verification_code_hash") // sha256（唔存明文）
+  codeExpiresAt        DateTime? @map("code_expires_at")
+  attemptCount         Int       @default(0) @map("attempt_count")
+  verifiedAt           DateTime? @map("verified_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  user User? @relation("WaBindingUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("wa_bindings")
 }
