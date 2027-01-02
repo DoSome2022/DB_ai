@@ -66,8 +66,39 @@ export function AiChat() {
           { role: 'assistant', text: skipped ? `${text}\n跳過：${skipped}` : text },
         ]);
       } else {
-        const data = (await res.json()) as { kind?: string; text?: string; reply?: string; ok?: boolean; entityTypeSlug?: string; writtenFields?: number; skippedFields?: Array<{ fieldSlug: string; reason: string }>; reason?: string; pending?: PendingItem[] };
-        if (data.kind === 'command') {
+        const data = (await res.json()) as { kind?: string; text?: string; reply?: string; ok?: boolean; entityTypeSlug?: string; writtenFields?: number; skippedFields?: Array<{ fieldSlug: string; reason: string }>; reason?: string; pending?: PendingItem[]; jobId?: string };
+        if (data.kind === 'job' && data.jobId) {
+          // T-041：conversational 行 ai_jobs 隊列 → 輪詢狀態
+          const poll = async (attempts: number): Promise<void> => {
+            if (attempts > 40) {
+              setHistory((h) => [...h, { role: 'assistant', text: 'AI 處理超時，請稍後再試。' }]);
+              return;
+            }
+            try {
+              const jobRes = await fetch(`/api/ai/jobs/${data.jobId}`);
+              if (jobRes.status === 401) {
+                window.location.href = '/login';
+                return;
+              }
+              if (jobRes.ok) {
+                const job = (await jobRes.json()) as { status?: string; result?: { reply?: string }; errorCode?: string | null };
+                if (job.status === 'succeeded') {
+                  setHistory((h) => [...h, { role: 'assistant', text: job.result?.reply ?? '（冇回應）' }]);
+                  return;
+                }
+                if (job.status === 'failed') {
+                  setHistory((h) => [...h, { role: 'assistant', text: `AI 處理失敗（${job.errorCode ?? '未知'}），請稍後再試。` }]);
+                  return;
+                }
+              }
+            } catch {
+              // 輪詢失敗照等下次
+            }
+            setTimeout(() => void poll(attempts + 1), 1500);
+          };
+          setHistory((h) => [...h, { role: 'assistant', text: '思考中…' }]);
+          void poll(0);
+        } else if (data.kind === 'command') {
           // 指令結果（/all /create /add）；pending 草稿會出確認彈窗（T-027）
           setHistory((h) => [...h, { role: 'assistant', text: data.text ?? '（冇回應）', pending: data.pending ?? [] }]);
         } else if (data.kind === 'write') {

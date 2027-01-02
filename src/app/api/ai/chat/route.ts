@@ -10,6 +10,7 @@ import { addFreeDataToDocument } from '../../../../lib/documents/parse';
 import { AiProviderError } from '../../../../lib/ai/provider';
 import { recordAudit } from '../../../../lib/audit';
 import { ERROR_CODES } from '../../../../lib/errors';
+import { processPendingJobs, submitAiJob } from '../../../../lib/ai/jobs';
 
 // /api/ai/chat：對話入口（T-013 只讀）+ 寫入意圖路由（T-019）。
 // 寫入意圖（「幫加入/新增/建立…」）→ extractor 管線（withRecovery）；
@@ -83,9 +84,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ kind: 'write', ...result }, { status: result.ok ? 200 : 422 });
     }
 
-    const result = await chatWithEntities({
-      userMessage: parsed.data.message,
-      entityIds: parsed.data.entityIds ?? [],
+    // T-041：conversational 走 ai_jobs 隊列（前端輪詢）；快取命中即返，pending 後台消費
+    const job = await submitAiJob({
+      role: 'conversational',
+      input: { message: parsed.data.message, entityIds: parsed.data.entityIds ?? [] },
+      userId: user.id,
     });
     void recordAudit({
       actorType: 'user',
@@ -93,7 +96,16 @@ export async function POST(req: Request) {
       action: 'ai.chat',
       detail: { messageLength: parsed.data.message.length, entityIds: parsed.data.entityIds ?? [] },
     });
-    return NextResponse.json({ kind: 'chat', ...result }, { status: 200 });
+    if ('quotaExceeded' in job) {
+      return NextResponse.json({ error: ERROR_CODES.AI.QUOTA, limit: job.limit, used: job.used }, { status: 429 });
+    }
+    if (job.status === 'succeeded') {
+      const result = job.result as { reply?: string };
+      return NextResponse.json({ kind: 'chat', reply: result.reply ?? '（冇回應）', cached: job.cached }, { status: 200 });
+    }
+    // pending：fire-and-forget 消費（AI 慢唔阻塞回應），前端輪詢 /api/ai/jobs/[id]
+    void processPendingJobs(1).catch((err) => console.error('[ai/chat] 隊列消費失敗：', err));
+    return NextResponse.json({ kind: 'job', jobId: job.id, status: job.status }, { status: 202 });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
