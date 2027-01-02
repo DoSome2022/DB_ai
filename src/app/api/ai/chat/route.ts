@@ -8,6 +8,8 @@ import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT, extractDocTitle } fro
 import { prisma } from '../../../../lib/db';
 import { addFreeDataToDocument } from '../../../../lib/documents/parse';
 import { AiProviderError } from '../../../../lib/ai/provider';
+import { recordAudit } from '../../../../lib/audit';
+import { ERROR_CODES } from '../../../../lib/errors';
 
 // /api/ai/chat：對話入口（T-013 只讀）+ 寫入意圖路由（T-019）。
 // 寫入意圖（「幫加入/新增/建立…」）→ extractor 管線（withRecovery）；
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ kind: 'command', text: `加入失敗：${result.error ?? '未知'}` }, { status: 200 });
           } catch (err) {
             if (err instanceof AiProviderError) {
-              return NextResponse.json({ error: 'AI_UNAVAILABLE' }, { status: 503 });
+              return NextResponse.json({ error: ERROR_CODES.AI.PROVIDER }, { status: 503 });
             }
             throw err;
           }
@@ -85,13 +87,19 @@ export async function POST(req: Request) {
       userMessage: parsed.data.message,
       entityIds: parsed.data.entityIds ?? [],
     });
+    void recordAudit({
+      actorType: 'user',
+      userId: user.id,
+      action: 'ai.chat',
+      detail: { messageLength: parsed.data.message.length, entityIds: parsed.data.entityIds ?? [] },
+    });
     return NextResponse.json({ kind: 'chat', ...result }, { status: 200 });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     if (err instanceof AiProviderError) {
-      return NextResponse.json({ error: 'AI_UNAVAILABLE' }, { status: 503 });
+      return NextResponse.json({ error: ERROR_CODES.AI.PROVIDER }, { status: 503 });
     }
     console.error('[ai/chat] 未預期錯誤:', err);
     return NextResponse.json({ error: 'INTERNAL' }, { status: 500 });

@@ -2,6 +2,7 @@ import { buildObjectKey, putMediaObject } from './oss';
 import { executeMediaAssetWrite } from './write';
 import { writeWithRecovery } from '../recovery/intent';
 import { TABLE_MEDIA_ASSETS } from '../constants';
+import { recordAudit } from '../audit';
 
 // 媒體上傳管線（T-035，docs/MEDIA.md）：
 //   三層審查（副檔名白名單 → 魔術字節 → 大小限制）→ 先 OSS 後 DB + 補償：
@@ -116,5 +117,11 @@ export async function uploadMedia(input: {
   if (!result.ok) {
     return { ok: false, reason: 'DB_FAILED' };
   }
+  void recordAudit({
+    actorType: 'user',
+    userId: input.userId,
+    action: 'media.upload',
+    detail: { objectKey, mediaType: parsed.type, size: input.buffer.length, originalName: input.fileName },
+  });
   return { ok: true, objectKey, mediaType: parsed.type, size: input.buffer.length };
 }

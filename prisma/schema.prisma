@@ -51,6 +51,7 @@ model User {
   waBindings            WaBinding[]        @relation("WaBindingUser")
   mediaAssetsCreated    MediaAsset[]       @relation("MediaAssetCreatedBy")
   aiUsageRows          AiUsage[]          @relation("AiUsageUser")
+  auditLogs            AuditLog[]         @relation("AuditLogUser")
 
   @@map("users")
 }
@@ -409,4 +410,22 @@ model AiUsage {
   @@index([userId, createdAt])
   @@index([role, createdAt])
   @@map("ai_usage")
+}
+
+// 審計日誌（T-039，SCHEMA.md）：誰/何時/什麼操作/脫敏後內容；存 PG 唔存 MongoDB
+// 高頻記錄型寫入唔經 write_recovery_logs（決策記 DEBUG_LOG）
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorType String   @map("actor_type") // user / ai / whatsapp / system
+  userId    String?  @map("user_id") @db.Uuid
+  action    String // 例 ai.chat / wa.inbound / wa.verify / media.upload
+  detail    Json? // 脫敏後內容（PII 已遮罩，禁止明文）
+  requestIp String?  @map("request_ip")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation("AuditLogUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
 }

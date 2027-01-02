@@ -4,6 +4,7 @@ import { createDocument } from './ai/commands';
 import { addFreeDataToDocument } from './documents/parse';
 import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT } from './ai/intents';
 import { prisma } from './db';
+import { recordAudit } from './audit';
 import { requestWaVerification, resolveWaUser, verifyWaBinding } from './wa';
 import { sendWaMessage } from './wa-send';
 import type { InboundMessage } from './wa-webhook';
@@ -29,6 +30,13 @@ function isSixDigitCode(text: string): boolean {
 export async function handleInboundMessage(msg: InboundMessage): Promise<void> {
   const text = extractText(msg.content) ?? '';
   const sender = msg.waSenderId;
+
+  // 審計（T-039）：記 sender + 脫敏後文字摘要
+  void recordAudit({
+    actorType: 'whatsapp',
+    action: 'wa.inbound',
+    detail: { waSenderId: sender, textSnippet: text.slice(0, 120) },
+  });
 
   const user = await resolveWaUser(sender);
   if (!user) {
