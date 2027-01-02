@@ -33,3 +33,6 @@ AGENTS.md
 
 # 媒體 dev mock 存放（OSS 未設時）
 /media-local/
+
+# 備份產物
+/backups/

@@ -40,8 +40,9 @@ for (const table of ['entity_types', 'field_definitions', 'field_relations'] as 
   }
 }
 
-// 媒體資產（T-035）：INSERT 冪等（重放補 DB 唔重傳 OSS）
+// 媒體資產（T-035/T-040）：INSERT 冪等（重放補 DB 唔重傳 OSS）；DELETE 生命週期清理
 registerExecutor('media_assets', 'INSERT', (tx, payload, ctx) => executeMediaAssetWrite(tx, payload, ctx, 'INSERT'));
+registerExecutor('media_assets', 'DELETE', (tx, payload, ctx) => executeMediaAssetWrite(tx, payload, ctx, 'DELETE'));
 
 // 文件系統（T-023 / T-026）
 for (const table of ['documents', 'document_entities', 'document_records'] as const) {

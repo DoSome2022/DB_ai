@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { WriteError } from '../recovery/errors';
 import type { Tx, WriteContext, WriteExecutionResult } from '../recovery/types';
 
-// media_assets 寫入執行器（T-035）：INSERT（object_key 冪等——重放只補 DB，
-// 唔重傳 OSS，MEDIA.md）。UPDATE/DELETE 由 T-040 生命週期接。
+// media_assets 寫入執行器（T-035/T-040）：INSERT（object_key 冪等——重放只補 DB，
+// 唔重傳 OSS）+ DELETE（生命週期清理；按 objectKey 刪，冪等）。
 
 const mediaPayload = z.object({
   objectKey: z.string().min(1),
@@ -19,13 +19,17 @@ export async function executeMediaAssetWrite(
   tx: Tx,
   payload: Record<string, unknown>,
   ctx: WriteContext,
-  action: 'INSERT',
+  action: 'INSERT' | 'DELETE',
 ): Promise<WriteExecutionResult> {
   if (!ctx.userId) {
     throw new WriteError('CREATED_BY_REQUIRED', 'media_assets 寫入必須提供 userId');
   }
-  if (action !== 'INSERT') {
-    throw new WriteError('UNSUPPORTED_ACTION', `media_assets 只支援 INSERT（${action}）`);
+  if (action === 'DELETE') {
+    const { objectKey } = z.object({ objectKey: z.string().min(1) }).parse(payload);
+    const existing = await tx.mediaAsset.findUnique({ where: { objectKey } });
+    if (!existing) return {}; // 冪等收斂
+    await tx.mediaAsset.delete({ where: { objectKey } });
+    return { recordId: existing.id };
   }
   const parsed = mediaPayload.parse(payload);
   // 冪等：object_key 已存在 = 重放命中，視為成功（唔重傳 OSS）
