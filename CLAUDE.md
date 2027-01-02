@@ -25,6 +25,8 @@
 | 架构/选型疑问 | `docs/ARCHITECTURE.md` |
 | AI/LLM/embedding/对话 AI/ai_jobs/worker | `docs/AI.md`、`docs/SCHEMA.md`、`docs/CONVERSATION.md` |
 | 資料層任何改動 / AI 自我學習 | `docs/DATA_HARNESS.md`（資料處理總覽，L1+） |
+| WhatsApp 对话/Webhook/验证码/群组/媒体入口 | `docs/WHATSAPP.md`、`docs/CONVERSATION.md` |
+| 媒体上传/OSS/识别/生命週期 | `docs/MEDIA.md` |
 | 任何 task | `.claude/commands/harness.md` |
 
 ## 硬约束（不可违反，详见对应 L1 文档）
