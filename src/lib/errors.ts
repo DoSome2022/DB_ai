@@ -33,7 +33,7 @@ export const ERROR_CODES = {
   },
 } as const;
 
-type ValueOf<T> = T[keyof T];
+type ValueOf<T> = T extends unknown ? T[keyof T] : never; // 分發版：union 逐項取
 export type ErrorCode = ValueOf<ValueOf<typeof ERROR_CODES>>;
 
 /** 帶錯誤碼嘅錯誤（route 層 catch 後回 code） */
