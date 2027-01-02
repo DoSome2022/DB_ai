@@ -2,6 +2,7 @@ import { Redis } from 'ioredis';
 import { NextResponse } from 'next/server';
 import { prisma } from '../../../lib/db';
 import { pingMongo } from '../../../lib/mongo';
+import { aiStatus } from '../../../lib/ai/health';
 
 // 健康檢查：PostgreSQL / Redis / MongoDB 即時狀態（T-006 接入 Mongo）。
 // 語意：Postgres 可用 → 200（Redis/Mongo 斷線為「降級」，唔 500）；Postgres 不可用 → 503。
@@ -95,11 +96,12 @@ async function checkMongo(): Promise<string> {
 }
 
 export async function GET() {
-  const [db, redis, mongo] = await Promise.all([checkDb(), checkRedis(), checkMongo()]);
+  const [db, redis, mongo, ai] = await Promise.all([checkDb(), checkRedis(), checkMongo(), aiStatus()]);
   const ok = db === 'connected';
-  const degraded = db === 'connected' && (redis !== 'connected' || mongo !== 'connected');
+  const degraded =
+    db === 'connected' && (redis !== 'connected' || mongo !== 'connected' || ai.allDown);
   return NextResponse.json(
-    { status: ok ? (degraded ? 'degraded' : 'ok') : 'degraded', db, redis, mongo },
+    { status: ok ? (degraded ? 'degraded' : 'ok') : 'degraded', db, redis, mongo, ai },
     { status: ok ? 200 : 503 },
   );
 }

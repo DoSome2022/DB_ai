@@ -5,6 +5,7 @@ import { addFreeDataToDocument } from './documents/parse';
 import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT } from './ai/intents';
 import { prisma } from './db';
 import { recordAudit } from './audit';
+import { assertAiAvailable } from './ai/health';
 import { requestWaVerification, resolveWaUser, verifyWaBinding } from './wa';
 import { sendWaMessage } from './wa-send';
 import type { InboundMessage } from './wa-webhook';
@@ -153,6 +154,7 @@ export async function handleInboundMessage(msg: InboundMessage): Promise<void> {
 
   // 4. 其他 → AI 對話（RAG：自動檢索實體 + 文件；所有角色只讀可用）
   try {
+    await assertAiAvailable(); // T-043：全域停機 → 回停機提示
     const result = await chatWithEntities({ userMessage: text });
     await sendWaMessage(sender, result.reply, { aiRole: 'conversational' });
   } catch (err) {

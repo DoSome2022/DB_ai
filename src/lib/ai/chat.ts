@@ -81,7 +81,7 @@ export async function chatWithEntities({
           finalIds = search.candidates.map((c) => c.id);
           autoRetrieved = true;
         } else {
-          const retriever = resolveProvider('retriever');
+          const retriever = await resolveProvider('retriever');
           if (retriever) {
             const picked = await runRetriever(retriever.provider, { query: message, candidates: search.candidates });
             finalIds = picked.entityIds;
@@ -137,7 +137,7 @@ export async function chatWithEntities({
 
   const assembled = [entityBlock, docBlock].filter(Boolean).join('\n\n') || null;
 
-  const resolved = resolveProvider('conversational');
+  const resolved = await resolveProvider('conversational');
   if (!resolved) {
     throw new AiProviderError('conversational 無可用 provider', 'conversational');
   }

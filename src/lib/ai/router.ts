@@ -1,5 +1,6 @@
 import type { AiProvider, AiRole } from './provider';
 import { createOllamaProvider, type OllamaConfig } from './providers/ollama';
+import { pingLocalAi } from './health';
 import {
   createOpenAiCompatibleProvider,
   type OpenAiCompatibleConfig,
@@ -38,17 +39,17 @@ function cloudConfig(): OpenAiCompatibleConfig | null {
 }
 
 /** 回傳 null = 該 role 冇可用 provider（caller 依 AI.md 降級策略處理） */
-export function resolveProvider(role: AiRole): ResolvedAi | null {
+export async function resolveProvider(role: AiRole): Promise<ResolvedAi | null> {
   if (role === 'conversational') {
     // 收費 AI 優先；無雲配置 → 本地；都冇 → null（caller 回「系統忙碌」）
     const cloud = cloudConfig();
     if (cloud) return { provider: createOpenAiCompatibleProvider(cloud), kind: 'cloud' };
     const local = localConfig();
-    if (local) return { provider: createOllamaProvider(local), kind: 'local' };
+    if (local && (await pingLocalAi())) return { provider: createOllamaProvider(local), kind: 'local' };
     return null;
   }
-  // maintainer / extractor / retriever → 本地
+  // maintainer / extractor / retriever → 本地；本地掛 → null（暫停，T-043 不對稱）
   const local = localConfig();
-  if (local) return { provider: createOllamaProvider(local), kind: 'local' };
+  if (local && (await pingLocalAi())) return { provider: createOllamaProvider(local), kind: 'local' };
   return null;
 }

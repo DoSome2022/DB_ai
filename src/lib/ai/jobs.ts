@@ -172,7 +172,7 @@ export async function processPendingJobs(limit = 5): Promise<{
 
   for (const job of claimed) {
     const fingerprint = aiJobFingerprint(job.role as AiRole, job.input);
-    const providerName = resolveProvider(job.role as AiRole)?.provider.name ?? job.role;
+    const providerName = (await resolveProvider(job.role as AiRole))?.provider.name ?? job.role;
     try {
       const result = await processAiJob({
         role: job.role as AiRole,

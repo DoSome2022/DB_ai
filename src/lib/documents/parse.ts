@@ -19,7 +19,7 @@ const freeDataSchema = z.array(
 
 /** AI 解析自由欄位值對（本地 provider；失敗拋 AiProviderError） */
 export async function parseFreeData(text: string): Promise<Array<{ key: string; value: string }>> {
-  const resolved = resolveProvider('extractor'); // 用本地 model 做結構化解析
+  const resolved = await resolveProvider('extractor'); // 用本地 model 做結構化解析
   if (!resolved) {
     throw new AiProviderError('無可用本地 AI provider', 'free-data');
   }

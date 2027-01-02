@@ -54,7 +54,7 @@ interface ValidatedGroup {
  * forcedTypeSlug：指令 /add 指定類型時強制使用（AI 仍負責欄位值抽取）。
  */
 async function buildIntent(text: string, forcedTypeSlug?: string) {
-  const resolved = resolveProvider('extractor');
+  const resolved = await resolveProvider('extractor');
   if (!resolved) {
     throw new AiProviderError('無可用本地 AI provider（檢查 OLLAMA_* 配置）', 'extractor');
   }

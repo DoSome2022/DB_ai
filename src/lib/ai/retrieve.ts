@@ -133,7 +133,7 @@ export async function retrieveEntities({
     return { entityIds: candidates.map((c) => c.id), confidence: 1, candidates, provider: 'search' };
   }
 
-  const resolved = resolveProvider('retriever');
+  const resolved = await resolveProvider('retriever');
   if (!resolved) {
     throw new AiProviderError('無可用本地 AI provider（檢查 OLLAMA_* 配置）', 'retriever');
   }

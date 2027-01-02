@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthError, requireRole, requireUser } from '../../../../lib/auth-guard';
+import { assertAiAvailable } from '../../../../lib/ai/health';
 import { extractAndWrite } from '../../../../lib/ai/extract-write';
 import { AiProviderError } from '../../../../lib/ai/provider';
+import { CodedError } from '../../../../lib/errors';
 
 // /api/ai/extract：extractor 寫入管線入口（T-011）。
 // 將來 ai_jobs 隊列（T-015）會成為主要消費入口，此 route 保留俾手動/UI 測試。
@@ -18,6 +20,7 @@ const bodySchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await requireUser();
+    await assertAiAvailable(); // T-043 停機守衛（allDown → 503）
     requireRole(user, ['admin', 'editor']);
 
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
@@ -35,6 +38,12 @@ export async function POST(req: Request) {
     if (err instanceof AiProviderError) {
       // 本地 AI 掛：AI.md 降級策略——extractor 暫停（回 503，唔好亂寫）
       return NextResponse.json({ error: 'AI_UNAVAILABLE' }, { status: 503 });
+    }
+    if (err instanceof CodedError) {
+      return NextResponse.json({ error: err.code }, { status: 503 });
+    }
+    if (err instanceof CodedError) {
+      return NextResponse.json({ error: err.code }, { status: 503 });
     }
     console.error('[ai/extract] 未預期錯誤:', err);
     return NextResponse.json({ error: 'INTERNAL' }, { status: 500 });

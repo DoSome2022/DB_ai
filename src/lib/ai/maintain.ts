@@ -109,7 +109,7 @@ export async function buildMaintenanceSummary(): Promise<MaintenanceSummary> {
 
 /** 完整管線：統計摘要 → AI 建議（只讀，唔寫入） */
 export async function runMaintenance(): Promise<MaintenanceResult> {
-  const resolved = resolveProvider('maintainer');
+  const resolved = await resolveProvider('maintainer');
   if (!resolved) {
     throw new AiProviderError('無可用本地 AI provider（檢查 OLLAMA_* 配置）', 'maintainer');
   }

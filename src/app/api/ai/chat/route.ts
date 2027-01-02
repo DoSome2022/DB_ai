@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthError, requireUser } from '../../../../lib/auth-guard';
+import { assertAiAvailable } from '../../../../lib/ai/health';
 import { chatWithEntities } from '../../../../lib/ai/chat';
 import { extractAndWrite } from '../../../../lib/ai/extract-write';
 import { createDocument, handleAiCommand } from '../../../../lib/ai/commands';
@@ -8,6 +9,7 @@ import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT, extractDocTitle } fro
 import { prisma } from '../../../../lib/db';
 import { addFreeDataToDocument } from '../../../../lib/documents/parse';
 import { AiProviderError } from '../../../../lib/ai/provider';
+import { CodedError } from '../../../../lib/errors';
 import { recordAudit } from '../../../../lib/audit';
 import { ERROR_CODES } from '../../../../lib/errors';
 import { processPendingJobs, submitAiJob } from '../../../../lib/ai/jobs';
@@ -30,6 +32,7 @@ const bodySchema = z.object({
 export async function POST(req: Request) {
   try {
     const user = await requireUser();
+    await assertAiAvailable(); // T-043 停機守衛（allDown → 503）
 
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
@@ -112,6 +115,12 @@ export async function POST(req: Request) {
     }
     if (err instanceof AiProviderError) {
       return NextResponse.json({ error: ERROR_CODES.AI.PROVIDER }, { status: 503 });
+    }
+    if (err instanceof CodedError) {
+      return NextResponse.json({ error: err.code }, { status: 503 });
+    }
+    if (err instanceof CodedError) {
+      return NextResponse.json({ error: err.code }, { status: 503 });
     }
     console.error('[ai/chat] 未預期錯誤:', err);
     return NextResponse.json({ error: 'INTERNAL' }, { status: 500 });
