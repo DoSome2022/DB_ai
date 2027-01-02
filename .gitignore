@@ -30,3 +30,6 @@ AGENTS.md
 
 # MongoDB 容器數據卷（docker volume 持久化）
 /mongo/data/
+
+# 媒體 dev mock 存放（OSS 未設時）
+/media-local/

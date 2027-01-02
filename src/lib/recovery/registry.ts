@@ -4,6 +4,7 @@ import { executeFieldValuesWrite } from '../field-values/write';
 import { executeEntityDelete } from '../entities/delete';
 import { executeSchemaWrite } from '../schema/write';
 import { executeDocumentWrite } from '../documents/write';
+import { executeMediaAssetWrite } from '../media/write';
 import type { WriteExecutor } from './types';
 
 /**
@@ -38,6 +39,9 @@ for (const table of ['entity_types', 'field_definitions', 'field_relations'] as 
     registerExecutor(table, action, (tx, payload, ctx) => executeSchemaWrite(tx, payload, ctx, table, action));
   }
 }
+
+// 媒體資產（T-035）：INSERT 冪等（重放補 DB 唔重傳 OSS）
+registerExecutor('media_assets', 'INSERT', (tx, payload, ctx) => executeMediaAssetWrite(tx, payload, ctx, 'INSERT'));
 
 // 文件系統（T-023 / T-026）
 for (const table of ['documents', 'document_entities', 'document_records'] as const) {

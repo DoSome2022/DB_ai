@@ -49,6 +49,7 @@ model User {
   documentsUpdated        Document[]        @relation("DocumentUpdatedBy")
   pendingCreationsCreated PendingCreation[] @relation("PendingCreationCreatedBy")
   waBindings            WaBinding[]        @relation("WaBindingUser")
+  mediaAssetsCreated    MediaAsset[]       @relation("MediaAssetCreatedBy")
 
   @@map("users")
 }
@@ -368,4 +369,25 @@ model WaBinding {
 
   @@index([status])
   @@map("wa_bindings")
+}
+
+// 媒體資產（T-035，docs/MEDIA.md）：先 OSS 後 DB + 補償
+// object_key 不可猜測（media/{entity_id|wa}/{uuid}.{ext}）；重放只補 DB 唔重傳 OSS
+model MediaAsset {
+  id           String   @id @default(uuid()) @db.Uuid
+  objectKey    String   @unique @map("object_key")
+  mediaType    String   @map("media_type") // image / video / audio / document
+  mime         String
+  size         Int
+  originalName String   @map("original_name")
+  waSenderId   String?  @map("wa_sender_id")
+  entityId     String?  @map("entity_id") @db.Uuid
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  createdByUser User? @relation("MediaAssetCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([waSenderId])
+  @@index([entityId])
+  @@map("media_assets")
 }
