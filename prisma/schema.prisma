@@ -50,6 +50,7 @@ model User {
   pendingCreationsCreated PendingCreation[] @relation("PendingCreationCreatedBy")
   waBindings            WaBinding[]        @relation("WaBindingUser")
   mediaAssetsCreated    MediaAsset[]       @relation("MediaAssetCreatedBy")
+  aiUsageRows          AiUsage[]          @relation("AiUsageUser")
 
   @@map("users")
 }
@@ -390,4 +391,22 @@ model MediaAsset {
   @@index([waSenderId])
   @@index([entityId])
   @@map("media_assets")
+}
+
+// AI 用量（T-038，docs/AI.md 成本追蹤）：配額主存儲喺 PG，Redis 只加速
+// 高頻分析型寫入，唔經 write_recovery_logs（DEBUG_LOG 記錄決策）
+model AiUsage {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  role      String // maintainer/extractor/retriever/conversational
+  provider  String // 例 ollama:qwen3:8b
+  tokensIn  Int      @default(0) @map("tokens_in")
+  tokensOut Int      @default(0) @map("tokens_out")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation("AiUsageUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([role, createdAt])
+  @@map("ai_usage")
 }

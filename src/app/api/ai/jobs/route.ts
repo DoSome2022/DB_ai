@@ -28,6 +28,12 @@ export async function POST(req: Request) {
       input: parsed.data.input,
       userId: user.id,
     });
+    if ('quotaExceeded' in job && job.quotaExceeded) {
+      return NextResponse.json(
+        { error: 'AI_QUOTA_EXCEEDED', limit: job.limit, used: job.used },
+        { status: 429 },
+      );
+    }
     return NextResponse.json(job, { status: 200 });
   } catch (err) {
     if (err instanceof AuthError) {

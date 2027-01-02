@@ -6,6 +6,8 @@ import type { AiRole } from './provider';
 import { AiProviderError } from './provider';
 import { processAiJob } from './worker';
 import { getCachedResult, setCachedResult } from './redis-cache';
+import { checkAiQuota, estimateTokens, recordAiUsage } from './usage';
+import { resolveProvider } from './router';
 
 // ai_jobs 隊列（T-015，docs/AI.md 即時性設計 + SCHEMA.md 第 8 節）：
 //   相同輸入 → Redis 結果快取命中直接返回；
@@ -67,6 +69,7 @@ function toView(row: {
 /**
  * 提交任務：Redis 命中 → 直接回結果；否則冪等入隊（pending）。
  * 相同輸入重複提交 → 回既有任務（唔會產生重複資料）。
+ * 配額超限（T-038）→ 回 quotaExceeded 標記（唔入隊）。
  */
 export async function submitAiJob({
   role,
@@ -76,8 +79,15 @@ export async function submitAiJob({
   role: AiRole;
   input: unknown;
   userId: string;
-}): Promise<AiJobView> {
+}): Promise<AiJobView | { quotaExceeded: true; limit: number; used: number }> {
   const parsedRole = roleSchema.parse(role);
+
+  // 配額檢查（AI.md：超額降級=拒絕；未設上限放行）
+  const quota = await checkAiQuota(userId);
+  if (!quota.allowed) {
+    return { quotaExceeded: true, limit: quota.limit, used: quota.used };
+  }
+
   const fingerprint = aiJobFingerprint(parsedRole, input);
 
   // 1. Redis 結果快取（只讀加速；miss/降級照行）
@@ -161,6 +171,7 @@ export async function processPendingJobs(limit = 5): Promise<{
 
   for (const job of claimed) {
     const fingerprint = aiJobFingerprint(job.role as AiRole, job.input);
+    const providerName = resolveProvider(job.role as AiRole)?.provider.name ?? job.role;
     try {
       const result = await processAiJob({
         role: job.role as AiRole,
@@ -176,6 +187,14 @@ export async function processPendingJobs(limit = 5): Promise<{
         },
       });
       await setCachedResult(fingerprint, result); // best-effort
+      // 成本追蹤（T-038）：成功記 in+out（估算）
+      void recordAiUsage({
+        userId: job.userId,
+        role: job.role,
+        provider: providerName,
+        tokensIn: estimateTokens(job.input),
+        tokensOut: estimateTokens(result),
+      });
       succeeded += 1;
       details.push({ id: job.id, status: 'succeeded' });
     } catch (error) {
@@ -189,6 +208,14 @@ export async function processPendingJobs(limit = 5): Promise<{
           retryCount: { increment: 1 },
           completedAt: new Date(),
         },
+      });
+      // 成本追蹤：失敗記 in（attempt 成本）
+      void recordAiUsage({
+        userId: job.userId,
+        role: job.role,
+        provider: providerName,
+        tokensIn: estimateTokens(job.input),
+        tokensOut: 0,
       });
       failed += 1;
       details.push({ id: job.id, status: 'failed', errorCode: code });
