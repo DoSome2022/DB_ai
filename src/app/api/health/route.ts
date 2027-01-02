@@ -1,9 +1,10 @@
 import { Redis } from 'ioredis';
 import { NextResponse } from 'next/server';
 import { prisma } from '../../../lib/db';
+import { pingMongo } from '../../../lib/mongo';
 
-// 健康檢查：PostgreSQL / Redis 即時狀態；MongoDB 於 T-006 接入前固定回報 deferred。
-// 語意：Postgres 可用 → 200（Redis 斷線為「降級」，不 500）；Postgres 不可用 → 503。
+// 健康檢查：PostgreSQL / Redis / MongoDB 即時狀態（T-006 接入 Mongo）。
+// 語意：Postgres 可用 → 200（Redis/Mongo 斷線為「降級」，唔 500）；Postgres 不可用 → 503。
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -80,16 +81,25 @@ async function checkRedis(): Promise<string> {
   }
 }
 
-function checkMongo(): string {
-  // T-006（MongoDB 对话记录）已延後，見 docs/TASKS.md；接入後改為真實 ping
-  return process.env.MONGODB_URI ? 'configured_pending_t006' : 'deferred';
+async function checkMongo(): Promise<string> {
+  if (!process.env.MONGODB_URI) return 'not_configured';
+  try {
+    const ok = await Promise.race([
+      pingMongo(),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+    ]);
+    return ok ? 'connected' : 'disconnected';
+  } catch {
+    return 'disconnected';
+  }
 }
 
 export async function GET() {
   const [db, redis, mongo] = await Promise.all([checkDb(), checkRedis(), checkMongo()]);
   const ok = db === 'connected';
+  const degraded = db === 'connected' && (redis !== 'connected' || mongo !== 'connected');
   return NextResponse.json(
-    { status: ok ? 'ok' : 'degraded', db, redis, mongo },
+    { status: ok ? (degraded ? 'degraded' : 'ok') : 'degraded', db, redis, mongo },
     { status: ok ? 200 : 503 },
   );
 }

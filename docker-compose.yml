@@ -2,7 +2,8 @@
 #   proxy 網路：NPM ↔ nextjs
 #   internal 網路：nextjs ↔ postgres / redis
 #   只有 NPM 發布 80/443 到宿主机；NPM 管理端口 81 綁 127.0.0.1
-# MongoDB（僅對話記錄）：T-006 延後，待 WhatsApp 對話功能開發時加入 internal 網路（不發布端口、副本集 rs0）
+# MongoDB（僅對話記錄，docs/CONVERSATION.md）：副本集 rs0、internal 網路；
+# 生產不發布端口（只 NPM 80/443），開發綁 127.0.0.1 供宿主 dev server 存取
 
 name: db
 
@@ -41,6 +42,27 @@ services:
       timeout: 3s
       retries: 10
 
+  mongo:
+    image: mongo:7
+    container_name: db-mongo
+    hostname: db-mongo
+    restart: unless-stopped
+    # 副本集 rs0（對話寫入靠副本集 + 驅動重試保證，唔走 write_recovery_logs）
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      # 僅開發：宿主 dev server 存取，綁 127.0.0.1（27017 已被他專案佔用 → 27019；
+      # 生產拓撲移除發布）
+      - "127.0.0.1:27019:27017"
+    volumes:
+      - ./mongo/data:/data/db
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok' | grep -q 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
   migrate:
     # 一次性遷移服務：容器啟動執行 prisma migrate deploy（禁止 db push）
     build:
@@ -67,9 +89,10 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       NODE_ENV: production
-      # 容器內連接串：postgres / redis 為服務名（hostname）
+      # 容器內連接串：postgres / redis / mongo 為服務名（hostname）
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/db?schema=public
       REDIS_URL: redis://redis:6379
+      MONGODB_URI: mongodb://mongo:27017/conversations?replicaSet=rs0
     env_file:
       # 密鑰（AUTH_SECRET 等）從本機 .env.local 注入（gitignored，不進映像）
       - .env.local
