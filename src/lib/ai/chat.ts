@@ -6,6 +6,7 @@ import { AiProviderError } from './provider';
 import { searchCandidateEntities } from './retrieve';
 import { findDocumentsForEntities, getDocumentEntityContexts, searchDocuments } from '../documents/read';
 import { listDocumentRecords } from '../documents/parse';
+import { filterSensitiveOutput, prepareForProvider } from './privacy';
 import { resolveProvider } from './router';
 import { runConversational } from './roles/conversational';
 import { runRetriever } from './roles/retriever';
@@ -141,8 +142,14 @@ export async function chatWithEntities({
     throw new AiProviderError('conversational 無可用 provider', 'conversational');
   }
   try {
-    const out = await runConversational(resolved.provider, { userMessage: message, assembled });
-    return { reply: out.reply, provider: resolved.provider.name, entityIds: finalIds, autoRetrieved };
+    // 保密性（T-037）：送收費 AI 前遮罩（local 唔遮）；回覆後出口過濾
+    const safeAssembled = assembled !== null ? await prepareForProvider(assembled, resolved.kind) : null;
+    const out = await runConversational(resolved.provider, { userMessage: message, assembled: safeAssembled });
+    const filtered = filterSensitiveOutput(out.reply);
+    if (filtered.warnings.length > 0) {
+      console.warn('[ai/chat] 出口過濾警告：', filtered.warnings.join('、'));
+    }
+    return { reply: filtered.reply, provider: resolved.provider.name, entityIds: finalIds, autoRetrieved };
   } catch (error) {
     // 收費雲掛咗 → 「系統忙碌」而非亂答（AI.md 降級策略）
     console.error('[ai/chat] conversational 失敗:', error);
