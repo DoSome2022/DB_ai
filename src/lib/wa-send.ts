@@ -1,15 +1,50 @@
-import { insertMessage } from './mongo';
+import { insertMessage, listMessages } from './mongo';
 
-// WhatsApp 回覆發送（T-032）：
+// WhatsApp 回覆發送（T-032/T-034）：
 //   生產 → Cloud API（graph.facebook.com /messages，WHATSAPP_TOKEN）；
 //   dev（token/phone_number_id 未設）→ mock：log + 只入 MongoDB outbound。
-// 回覆都入 MongoDB messages（outbound、ai_role 標記）。
+// 24h 客服窗口（WHATSAPP.md）：窗口 = 最近 inbound 後 24 小時；
+//   窗口內自由文字；窗口外 → 唔發自由文字（需模板，記 blocked 訊息，見 T-034）。
+
+export const WA_SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export type SendResult =
+  | { ok: true }
+  | { ok: false; reason: 'OUTSIDE_WINDOW' | 'PROVIDER_ERROR' };
+
+/** 查最近 inbound 時間；冇 inbound → 冇窗口 */
+async function lastInboundAt(waSenderId: string): Promise<Date | null> {
+  const msgs = await listMessages(waSenderId, 50);
+  if (!msgs) return null;
+  for (const m of msgs) {
+    const row = m as { direction?: string; timestamp?: Date };
+    if (row.direction === 'inbound' && row.timestamp) return row.timestamp;
+  }
+  return null;
+}
 
 export async function sendWaMessage(
   waSenderId: string,
   text: string,
   opts: { aiRole?: string } = {},
-): Promise<boolean> {
+): Promise<SendResult> {
+  // 24h 窗口檢查：窗口外唔發自由文字（模板機制待接，WHATSAPP.md）
+  const inboundAt = await lastInboundAt(waSenderId);
+  const inWindow = inboundAt !== null && Date.now() - inboundAt.getTime() <= WA_SERVICE_WINDOW_MS;
+  if (!inWindow) {
+    console.warn(`[wa-send] ${waSenderId} 超過 24h 客服窗口：唔發自由文字（需模板，未接線）`);
+    await insertMessage({
+      conversationId: waSenderId,
+      waSenderId,
+      aiRole: opts.aiRole ?? null,
+      direction: 'outbound',
+      content: { type: 'text', text: { body: text } },
+      status: 'failed',
+      metadata: { blockedReason: 'OUTSIDE_WINDOW', needsTemplate: true },
+    });
+    return { ok: false, reason: 'OUTSIDE_WINDOW' };
+  }
+
   const token = process.env.WHATSAPP_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
 
@@ -49,6 +84,8 @@ export async function sendWaMessage(
     aiRole: opts.aiRole ?? null,
     direction: 'outbound',
     content: { type: 'text', text: { body: text } },
+    status: sent ? 'sent' : 'failed',
+    metadata: sent ? undefined : { blockedReason: 'PROVIDER_ERROR' },
   });
-  return sent;
+  return sent ? { ok: true } : { ok: false, reason: 'PROVIDER_ERROR' };
 }
