@@ -4,6 +4,7 @@ import { AuthError, requireUser } from '../../../../lib/auth-guard';
 import { chatWithEntities } from '../../../../lib/ai/chat';
 import { extractAndWrite } from '../../../../lib/ai/extract-write';
 import { createDocument, handleAiCommand } from '../../../../lib/ai/commands';
+import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT, extractDocTitle } from '../../../../lib/ai/intents';
 import { prisma } from '../../../../lib/db';
 import { addFreeDataToDocument } from '../../../../lib/documents/parse';
 import { AiProviderError } from '../../../../lib/ai/provider';
@@ -21,30 +22,7 @@ const bodySchema = z.object({
 });
 
 /** 寫入意圖偵測（確定性，唔經 AI 判斷）：以加入/新增/添加/建立開頭（可帶 幫我/請） */
-const WRITE_INTENT = /^(幫我|幫|請|麻煩你|可否)?\s*(加入|新增|添加|建立|加|增加)/;
-
-/** 文件自由數據意圖（T-026）：「文件 X 加入…」→ 解析欄位值存文件記錄 */
-const DOC_DATA_INTENT = /文件\s*[《「]?([^《》「」\s]+)[》」]?\s*(加入|加上|添加)/;
-const DOC_CREATE_INTENT = /(建立|新增|加入|開|寫|做|建立一份|建立一個).{0,8}文件/;
-
-/** 由訊息抽文件題目：「建立文件 沙菲治」→ 沙菲治；「建立一份叫《沙菲治》的文件」→ 沙菲治 */
-function extractDocTitle(message: string): string | null {
-  const idx = message.lastIndexOf('文件');
-  if (idx !== -1) {
-    const after = message
-      .slice(idx + 2)
-      .replace(/^[：:，,、\s]+/, '')
-      .replace(/^(名叫|名為|叫做|叫|係|是|为|為)\s*/, '')
-      .replace(/[《》「」"']/g, '')
-      .replace(/[。！？!?]+$/, '')
-      .trim();
-    if (after) return after;
-  }
-  // 倒裝：「建立一份叫X的文件」
-  const fallback = message.match(/[叫名][做為为]?\s*[《「"]?([^《「」》"]+)[》」"]?\s*的?\s*文件/);
-  if (fallback?.[1]) return fallback[1].trim();
-  return null;
-}
+// 意圖 regex 統一喺 lib/ai/intents.ts（網頁 + WhatsApp 共用）
 
 export async function POST(req: Request) {
   try {

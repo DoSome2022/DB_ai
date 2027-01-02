@@ -1,4 +1,9 @@
 import { chatWithEntities } from './ai/chat';
+import { extractAndWrite } from './ai/extract-write';
+import { createDocument } from './ai/commands';
+import { addFreeDataToDocument } from './documents/parse';
+import { DOC_CREATE_INTENT, DOC_DATA_INTENT, WRITE_INTENT } from './ai/intents';
+import { prisma } from './db';
 import { requestWaVerification, resolveWaUser, verifyWaBinding } from './wa';
 import { sendWaMessage } from './wa-send';
 import type { InboundMessage } from './wa-webhook';
@@ -62,7 +67,83 @@ export async function handleInboundMessage(msg: InboundMessage): Promise<void> {
     return;
   }
 
-  // —— 已驗證流程：AI 對話（RAG：自動檢索實體 + 文件，T-017/T-023）——
+  // —— 已驗證流程：觸發者上下文 + 權限（T-033）——
+  const userRow = await prisma.user.findUnique({ where: { id: user }, select: { id: true, role: true } });
+  const role = userRow?.role ?? 'viewer';
+  const canWrite = role === 'admin' || role === 'editor';
+
+  // 1. 寫入意圖 → extractor 管線（userId = 觸發用戶；viewer 拒絕）
+  if (WRITE_INTENT.test(text)) {
+    if (!canWrite) {
+      await sendWaMessage(sender, '你嘅帳號冇寫入權限（viewer 只可以查詢）。');
+      return;
+    }
+    const result = await extractAndWrite({ text, userId: userRow!.id });
+    if (result.ok) {
+      await sendWaMessage(
+        sender,
+        `✅ 已加入「${result.entityTypeSlug ?? ''}」${result.entityIds?.length ?? 0} 個實體（${result.writtenFields ?? 0} 個欄位）` +
+          ((result.skippedFields ?? []).length > 0
+            ? `\n跳過：${result.skippedFields!.map((s) => s.fieldSlug).join('、')}`
+            : ''),
+      );
+    } else {
+      await sendWaMessage(sender, `加入失敗：${result.reason ?? '未知原因'}`);
+    }
+    return;
+  }
+
+  // 2. 文件建立意圖 → createDocument（admin/editor）
+  if (DOC_CREATE_INTENT.test(text)) {
+    if (!canWrite) {
+      await sendWaMessage(sender, '你嘅帳號冇建立文件嘅權限。');
+      return;
+    }
+    const { extractDocTitle } = await import('./ai/intents');
+    const title = extractDocTitle(text);
+    if (!title) {
+      await sendWaMessage(sender, '講唔清要建立咩文件，試下「建立文件 題目」。');
+      return;
+    }
+    const result = await createDocument(title, userRow!.id);
+    await sendWaMessage(sender, result.text);
+    return;
+  }
+
+  // 3. 文件自由數據意圖（「文件 X 加入 欄位：值…」）
+  const docData = text.match(DOC_DATA_INTENT);
+  if (docData?.[1]) {
+    if (!canWrite) {
+      await sendWaMessage(sender, '你嘅帳號冇加入文件數據嘅權限。');
+      return;
+    }
+    const doc = await prisma.document.findFirst({ where: { title: docData[1] } });
+    if (!doc) {
+      await sendWaMessage(sender, `搵唔到文件《${docData[1]}》。`);
+      return;
+    }
+    const dataPart = text.slice((docData.index ?? 0) + docData[0].length).trim();
+    if (!dataPart) {
+      await sendWaMessage(sender, '冇數據內容，試下「文件 X 加入 欄位：值」。');
+      return;
+    }
+    const result = await addFreeDataToDocument({ documentId: doc.id, text: dataPart, userId: userRow!.id });
+    if (result.ok && result.pairs) {
+      const pendingText =
+        (result.pending ?? []).length > 0
+          ? `\n📝 ${result.pending!.length} 個欄位未有對應類型，已記低草稿（喺網頁 AI 助手確認建立）。`
+          : '';
+      await sendWaMessage(
+        sender,
+        `✅ 已加入《${doc.title}》自由數據：\n${result.pairs.map((p) => `· ${p.key}：${p.value}`).join('\n')}${pendingText}`,
+      );
+    } else {
+      await sendWaMessage(sender, `加入失敗：${result.error ?? '未知'}`);
+    }
+    return;
+  }
+
+  // 4. 其他 → AI 對話（RAG：自動檢索實體 + 文件；所有角色只讀可用）
   try {
     const result = await chatWithEntities({ userMessage: text });
     await sendWaMessage(sender, result.reply, { aiRole: 'conversational' });
